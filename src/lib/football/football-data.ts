@@ -278,8 +278,8 @@ export function mapFdStatus(
         isLive: false,
         minute: null,
       };
-    case "TIMED":
     case "SCHEDULED":
+      return { code: "UPCOMING", label: "À confirmer", shortApiCode: "TBD", isLive: false, minute: null };
     default:
       return {
         code: "UPCOMING",
@@ -479,7 +479,7 @@ function mapFdMatchToSummary(m: FdMatch, fallbackSeason: number): MatchSummary {
       penaltiesHome: m.score?.penalties?.home ?? null,
       penaltiesAway: m.score?.penalties?.away ?? null,
     },
-    status: mapFdStatus(m.status, m.minute),
+    status: mapFdStatus(m.status === "TIMED" && /T00:00:00/.test(m.utcDate) ? "SCHEDULED" : m.status, m.minute),
   };
   summary.omOutcome = computeOmOutcome(summary);
   return summary;

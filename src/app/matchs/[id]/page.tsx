@@ -16,6 +16,7 @@ import {
 import { useFootballData } from "@/components/layout/useFootballData";
 import { MatchAlerts } from "@/components/fan/MatchAlerts";
 import { Prediction, SpoilerGate, useFan } from "@/components/fan/FanProvider";
+import { Tribune } from "@/components/match/Tribune";
 import { Pitch2D } from "@/components/match/Pitch2D";
 import { ShareMatchButton } from "@/components/match/ShareMatchButton";
 import {
@@ -28,7 +29,7 @@ import {
   Tabs,
   TeamCrest,
 } from "@/components/ui/primitives";
-import { formatDateInTimeZone } from "@/lib/football/dates";
+import { matchDate, formatDateInTimeZone } from "@/lib/football/dates";
 import type { MatchDetail, MatchEvent } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,7 @@ export default function MatchDetailPage() {
     );
   }
 
-  if (error || !envelope?.data) {
+  if (!envelope?.data) {
     return (
       <ErrorState
         message={error ?? "Ce match n'est pas disponible."}
@@ -94,7 +95,7 @@ export default function MatchDetailPage() {
   }
 
   const match = envelope.data;
-  const dt = formatDateInTimeZone(match.dateUtc, timeZone);
+  const dt = matchDate(match, timeZone);
   const hasScore = match.score.home !== null && match.score.away !== null;
 
   return (
@@ -111,13 +112,13 @@ export default function MatchDetailPage() {
         </Link>
         <div className="flex items-center gap-2">
           <ShareMatchButton match={match} timeZone={timeZone} variant="surface" />
-          <a
+          {!dt.tentative && <a
             href={`/api/om/matches/${match.id}/ics?season=${match.season}`}
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--border-strong)]"
           >
             <CalendarPlus className="h-4 w-4 text-[var(--accent-bright)]" />
             Agenda
-          </a>
+          </a>}
         </div>
       </div>
 
@@ -167,7 +168,7 @@ export default function MatchDetailPage() {
               </>
             ) : (
               <div>
-                <p className="sport text-3xl tabular-nums text-sky-200">
+                <p className="sport max-w-24 text-xl tabular-nums text-sky-200 sm:text-3xl">
                   {dt.time}
                 </p>
                 <p className="text-xs text-slate-400">{dt.dateShort}</p>
@@ -185,7 +186,7 @@ export default function MatchDetailPage() {
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 border-t border-white/10 pt-3.5 text-xs text-slate-400">
           <span>
-            {dt.dateFull} · {dt.time} ({dt.timeZone})
+            {dt.dateFull} · {dt.time}{!dt.tentative && " (" + dt.timeZone + ")"}
           </span>
           {match.referee && (
             <span className="inline-flex items-center gap-1">
@@ -194,7 +195,12 @@ export default function MatchDetailPage() {
             </span>
           )}
         </div>
+        <div className="mt-4 empty:hidden">
+          <Tribune key={scope + match.id} match={match} timeZone={timeZone} updatedAt={envelope.updatedAt}
+            demo={envelope.source === "demo"} stale={!!error || !!envelope.stale} />
+        </div>
       </Card>
+      {error && <ErrorState message={error} onRetry={() => loadData(true)} />}
 
       {match.notes && match.notes.length > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-4 py-2.5 text-xs text-[var(--text-muted)]">
@@ -214,7 +220,7 @@ export default function MatchDetailPage() {
             <Tv className="text-[var(--accent-bright)]" size={22} />
             <div className="flex-1">
               <h2 className="sport text-xl">Diffusion en France</h2>
-              <p className="mt-1 text-xs text-[var(--text-muted)]">{match.channels?.join(" · ") || "Chaîne à confirmer"} · {dt.time} ({timeZone})</p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">{match.channels?.join(" · ") || "Chaîne à confirmer"} · {dt.time}{!dt.tentative && " (" + timeZone + ")"}</p>
             </div>
             <span className="text-xs font-medium text-[var(--accent-bright)]">OM.fr ↗</span>
           </a>

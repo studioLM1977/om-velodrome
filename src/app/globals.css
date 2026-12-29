@@ -222,3 +222,18 @@ button:not(:disabled), select { cursor: pointer; }
     radial-gradient(ellipse at center,#176a58,#073d38);
   box-shadow: inset 0 0 40px #021d2c75;
 }
+
+body:has(.tribune[open]) { overflow: hidden; }
+.tribune {
+  background: linear-gradient(180deg, #020f22b0, #01102659 35%, #041226e6 66%, #040e1d 95%),
+    url(/velodrome.webp) center 38% / cover, #061528;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  overscroll-behavior: contain;
+  text-shadow: none;
+}
+.tribune :is(img,svg[aria-label]) { max-height: 100%; max-width: 100%; }
+.tribune img[src="/icons/om-logo-2026.svg"] { filter: brightness(1.7); }
+@keyframes score-in { from { opacity: .35; transform: translateY(5px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .score-in { animation: score-in .38s ease-out; }
+}

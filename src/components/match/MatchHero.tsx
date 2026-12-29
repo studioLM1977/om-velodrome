@@ -6,7 +6,7 @@ import { useFan } from "@/components/fan/FanProvider";
 import { Countdown } from "./Countdown";
 import { ShareMatchButton } from "./ShareMatchButton";
 import { TeamCrest } from "@/components/ui/primitives";
-import { formatDateInTimeZone } from "@/lib/football/dates";
+import { matchDate, formatDateInTimeZone } from "@/lib/football/dates";
 import type { HeroMatchContext, HeroMatchTeamContext, MatchSummary, TeamRef } from "@/lib/football/types";
 
 function Club({ team, info }: { team: TeamRef; info?: HeroMatchTeamContext }) {
@@ -43,7 +43,7 @@ export function MatchHero({ match, timeZone, context }: {
   context?: HeroMatchContext | null;
 }) {
   const { prefs } = useFan();
-  const dt = formatDateInTimeZone(match.dateUtc, timeZone);
+  const dt = matchDate(match, timeZone);
   const { status, score } = match;
   const scheduled = status.code === "UPCOMING" && status.shortApiCode !== "TBD";
   const today = formatDateInTimeZone(new Date().toISOString(), timeZone).isoDateLocal === dt.isoDateLocal;
@@ -93,7 +93,7 @@ export function MatchHero({ match, timeZone, context }: {
               <span className="hidden min-[380px]:inline">Agenda</span>
             </a>
           )}
-          <Link href={`/matchs/${match.id}`} className="flex h-11 items-center gap-3 rounded-xl bg-sky-300 px-4 text-sm font-bold text-slate-950 transition hover:bg-sky-200">
+          <Link href={`/matchs/${match.id}${status.isLive ? "#tribune" : ""}`} className="flex h-11 items-center gap-3 rounded-xl bg-sky-300 px-4 text-sm font-bold text-slate-950 transition hover:bg-sky-200">
             {status.isLive ? "Suivre le direct" : "Feuille de match"} <ArrowRight size={17} />
           </Link>
         </div>

@@ -12,7 +12,7 @@ export function MatchAlerts({ match, loadData }: {
   const { prefs, scope } = useFan();
   const previous = useRef(match);
   const [message, setMessage] = useState("");
-  const wantsLineup = "lineups" in match && prefs.alerts.lineup && !match.lineups[match.isHome ? "home" : "away"]?.startXI.length;
+  const wantsLineup = scope.startsWith("api-football:") && !prefs.hidden && "lineups" in match && prefs.alerts.lineup && !match.lineups[match.isHome ? "home" : "away"]?.startXI.length;
   const { dateUtc, status } = match;
 
   useEffect(() => {
@@ -50,14 +50,14 @@ export function MatchAlerts({ match, loadData }: {
     if (!alerts.length) return;
     const text = alerts.map(a => a.text).join(" · ");
     const id = setTimeout(() => setMessage(text), 0);
-    if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker?.controller) {
+    if (!prefs.push && "Notification" in window && Notification.permission === "granted" && navigator.serviceWorker?.controller) {
       void navigator.serviceWorker.ready.then(worker => worker.showNotification(
         `${match.homeTeam.shortName} – ${match.awayTeam.shortName}`,
         { body: text, tag: `om-${match.id}`, icon: "/icons/icon-192.png", data: { id: match.id } },
       )).catch(() => undefined);
     }
     return () => clearTimeout(id);
-  }, [match, prefs.alerts, prefs.hidden]);
+  }, [match, prefs.alerts, prefs.hidden, prefs.push]);
 
   useEffect(() => {
     if (!message) return;

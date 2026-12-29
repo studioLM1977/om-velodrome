@@ -147,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {offline ? <><WifiOff size={15} /> Hors connexion · données enregistrées</> :
               updatedAt && <>
                 <span className={cn("size-1.5 rounded-full", demo ? "bg-[var(--gold)]" : hasLiveMatch ? "bg-red-400" : "bg-[var(--win)]")} />
-                {demo ? "Données de démonstration" : hasLiveMatch ? "Match en direct" : source === "football-data" ? "football-data.org" : "API-Football"}
+                {demo ? "Données de démonstration" : hasLiveMatch ? "Match en direct" : source === "om-official" ? "OM.fr" : source === "football-data" ? "football-data.org" : "API-Football"}
               </>}
           </span>
           {offline && demo && <span>Démo</span>}

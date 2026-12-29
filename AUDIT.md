@@ -22,15 +22,23 @@ Base examinée sur GitHub : `studioLM1977/om-velodrome`, révision `b0cf1f4`. L
 - **Alertes** de coup d’envoi et de but sur l’accueil ou la fiche au premier plan. Alerte de composition sur la fiche. Les notifications système nécessitent l’accord de l’utilisateur et un navigateur compatible. Les alertes dépendent du fournisseur et de la fréquence d’actualisation.
 - **Club et actualités** proposent quatre parcours historiques autour de 1972, 1993, 2010 et 2018, les légendes, le palmarès et un filtre Mercato sur les dernières publications du club.
 
+## Jour de match et correction du calendrier
+
+Le 29 décembre 2026, le flux football-data de l’application contenait 34 matchs de Ligue 1. Le [calendrier masculin de l’OM](https://www.om.fr/fr/equipe/hommes/calendrier) et les [résultats du club](https://www.om.fr/fr/equipe/hommes/resultats) permettaient de vérifier 44 rencontres de compétition, dont huit en Ligue Europa et deux en Coupe de France. Les six amicaux de préparation sont exclus. Les 14 dates provisoires sont indiquées à confirmer et exclues de l’agenda. Les 30 autres rencontres sont exportables.
+
+L’accueil, les fiches, la recherche, la grille mensuelle et les exports reposent sur le même calendrier. Le serveur tente d’actualiser les données de l’OM et conserve les identifiants et les statuts en direct du fournisseur. En cas de panne, il peut utiliser la copie datée d’OM.fr de 2026-2027. Une saison indisponible ne doit pas être remplacée par une saison inventée. Le calendrier fictif reste accessible aux développeurs avec `FOOTBALL_PROVIDER=demo`.
+
+Le mode tribune permet de suivre le score et de parcourir les buts publiés par le club. Les notifications en arrière-plan sont implémentées et nécessitent une [configuration serveur](NOTIFICATIONS.md). Les essais ont utilisé un abonnement simulé, une base SQLite locale et un événement Web Push simulé dans Chromium, y compris après fermeture de l’onglet.
+
 ## Priorités avant diffusion publique
 
 1. **Tester un match réel.** Contrôler le onze, les chaînes, le passage au direct, le délai d’affichage des buts et les quotas du fournisseur. Vérifier les droits de diffusion des photos, écussons et données.
 2. **Tester sur téléphone physique.** Vérifier l’installation, la reprise après mise en veille, le contraste en plein soleil et la lecture avec VoiceOver et TalkBack.
-3. **Étendre les alertes à l’application fermée.** Prévoir un service Web Push, une gestion du consentement par appareil, la révocation des abonnements et la prise en compte du mode sans spoiler côté serveur.
+3. **Activer les alertes en arrière-plan.** Configurer le stockage, Web Push et le planificateur, puis valider la livraison sur un téléphone physique.
 
 ## Vérifications et limites
 
-- 47 tests unitaires avec Vitest. Vérification TypeScript et compilation Next.js. ESLint signale cinq avertissements existants liés aux images HTML.
+- 60 tests automatisés avec Vitest. Vérification TypeScript et compilation Next.js. ESLint signale cinq avertissements existants liés aux images HTML.
 - Contrôles dans Chromium avec des largeurs de 320, 390, 768, 1024 et 1440 pixels. Parcours des rubriques et des fiches de joueur et de match, thèmes, filtres, recherche, export iCalendar, changement de saison et réouverture de l’accueil hors connexion après mise en cache. Parcours complémentaires de Mon OM, du terrain interactif et des archives, avec contrôle de la persistance des préférences.
 - Les données de démonstration sont fictives et couvrent des saisons prédéfinies. Le mode hors connexion dépend des contenus déjà téléchargés. L’installation sur iOS et Android physiques et les scores avec clés API restent à vérifier.
 - Pour conserver une courbe historique de classement, il faudra une source fournissant les positions par journée ou les résultats et décisions disciplinaires de toutes les équipes.

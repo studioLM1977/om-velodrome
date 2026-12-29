@@ -15,7 +15,7 @@ import {
   Skeleton,
   TeamCrest,
 } from "@/components/ui/primitives";
-import { formatDateInTimeZone } from "@/lib/football/dates";
+import { matchDate } from "@/lib/football/dates";
 import type { CompetitionKey, MatchSummary } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,7 @@ export default function MatchsPage() {
   const groupedByMonth = useMemo(() => {
     const map = new Map<string, { label: string; matches: MatchSummary[] }>();
     for (const m of filtered) {
-      const dt = formatDateInTimeZone(m.dateUtc, timeZone);
+      const dt = matchDate(m, timeZone);
       const group = map.get(dt.monthKey) ?? { label: dt.monthLabel, matches: [] };
       group.matches.push(m);
       map.set(dt.monthKey, group);
@@ -71,7 +71,7 @@ export default function MatchsPage() {
             className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)]"
           >
             <CalendarPlus className="h-4 w-4 text-[var(--accent-bright)]" />
-            Exporter tout (.ics)
+            Exporter les dates fixées (.ics)
           </a>
 
           <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5">
@@ -104,6 +104,11 @@ export default function MatchsPage() {
           </div>
         </div>
       </div>
+
+      {envelope && envelope.source !== "demo" && <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+        <p>Les dates provisoires peuvent changer. Seules les rencontres à horaire fixé sont exportées.</p>
+        <a href="https://www.om.fr/fr/equipe/hommes/calendrier" target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--accent-bright)]">Calendrier officiel OM.fr ↗</a>
+      </div>}
 
       {/* Filters */}
       <Card className="p-4">
@@ -182,6 +187,7 @@ export default function MatchsPage() {
         </div>
       )}
 
+      {error && envelope && <p role="status">Actualisation impossible. Dernier calendrier disponible.</p>}
       {/* Body */}
       {loading && !envelope ? (
         <div className="space-y-3">
@@ -213,7 +219,7 @@ export default function MatchsPage() {
 
               <Card className="divide-y divide-[var(--border)] overflow-hidden">
                 {group.matches.map((m) => {
-                  const dt = formatDateInTimeZone(m.dateUtc, timeZone);
+                  const dt = matchDate(m, timeZone);
                   const hasScore = m.score.home !== null && m.score.away !== null;
                   return (
                     <div
@@ -228,7 +234,7 @@ export default function MatchsPage() {
                         {/* Date & Comp */}
                         <div className="flex items-center justify-between sm:w-36 sm:shrink-0 sm:flex-col sm:items-start sm:gap-0.5">
                           <span className="text-xs font-semibold tabular-nums text-[var(--text)]">
-                            {dt.weekday} {dt.dateShort} · {dt.time}
+                            {dt.weekday} {dt.dateShort}{!dt.tentative && " · " + dt.time}
                           </span>
                           <span className="text-[11px] text-[var(--text-muted)]">
                             {m.competition.shortName} · {m.round}
@@ -252,7 +258,7 @@ export default function MatchsPage() {
                             <TeamCrest team={m.homeTeam} size={26} />
                           </div>
 
-                          <div className="min-w-[68px] text-center">
+                          <div className="min-w-[56px] text-center">
                             {prefs.hidden && (hasScore || m.status.isLive) ? <Badge>Masqué</Badge> : hasScore ? (
                               <span className="font-display inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-sm font-bold tabular-nums text-[var(--text)]">
                                 {m.score.home} - {m.score.away}
@@ -289,14 +295,14 @@ export default function MatchsPage() {
                         </span>
                         <div className="flex items-center gap-2">
                           {!prefs.hidden && m.omOutcome && <OmOutcomePill outcome={m.omOutcome} />}
-                          <a
+                          {!dt.tentative && <a
                             href={`/api/om/matches/${m.id}/ics?season=${m.season}`}
                             title="Ajouter au calendrier (.ics)"
                             aria-label={`Exporter ${m.homeTeam.shortName} vs ${m.awayTeam.shortName} en .ics`}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text-muted)] transition-colors hover:border-[var(--accent)]/40 hover:text-[var(--accent-bright)]"
                           >
                             <CalendarPlus className="h-3.5 w-3.5" />
-                          </a>
+                          </a>}
                         </div>
                       </div>
                     </div>

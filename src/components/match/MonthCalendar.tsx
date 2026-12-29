@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { formatDateInTimeZone } from "@/lib/football/dates";
+import { matchDate } from "@/lib/football/dates";
 import type { MatchSummary } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 import { useFan } from "@/components/fan/FanProvider";
@@ -20,20 +20,21 @@ export function MonthCalendar({
 }) {
   const { prefs } = useFan();
   const initialMonth = useMemo(() => {
-    const upcoming = matches.find((m) => m.status.code === "UPCOMING");
+    const upcoming = matches.find(m => m.status.isLive) ?? matches.find((m) => m.status.code === "UPCOMING");
     const ref = upcoming ?? matches[matches.length - 1];
     if (!ref) return { year: 2027, month: 0 };
-    const local = formatDateInTimeZone(ref.dateUtc, timeZone).isoDateLocal;
+    const local = matchDate(ref, timeZone).isoDateLocal;
     const [y, mo] = local.split("-").map((v) => Number.parseInt(v, 10));
     return { year: y || 2027, month: (mo || 1) - 1 };
   }, [matches, timeZone]);
 
-  const [cursor, setCursor] = useState(initialMonth);
+  const [selected, setCursor] = useState<typeof initialMonth | null>(null);
+  const cursor = selected ?? initialMonth;
 
   const monthMatchesMap = useMemo(() => {
     const map = new Map<string, MatchSummary[]>();
     for (const m of matches) {
-      const key = formatDateInTimeZone(m.dateUtc, timeZone).isoDateLocal;
+      const key = matchDate(m, timeZone).isoDateLocal;
       const list = map.get(key) ?? [];
       list.push(m);
       map.set(key, list);
@@ -64,7 +65,8 @@ export function MonthCalendar({
   }).format(firstDay);
 
   const go = (delta: number) => {
-    setCursor((prev) => {
+    setCursor((chosen) => {
+      const prev = chosen ?? initialMonth;
       const next = new Date(Date.UTC(prev.year, prev.month + delta, 1));
       return { year: next.getUTCFullYear(), month: next.getUTCMonth() };
     });
@@ -127,7 +129,7 @@ export function MonthCalendar({
                   <div className="mt-1 space-y-1">
                     {dayMatches.map((m) => {
                       const opp = m.isHome ? m.awayTeam : m.homeTeam;
-                      const dt = formatDateInTimeZone(m.dateUtc, timeZone);
+                      const dt = matchDate(m, timeZone);
                       const bg = prefs.hidden ? "border-[var(--border)] bg-[var(--accent-soft)]" :
                         m.omOutcome === "W"
                           ? "border-[var(--win)]/35 bg-[var(--win-soft)]"
@@ -147,14 +149,14 @@ export function MonthCalendar({
                           )}
                         >
                           <div className="flex flex-col items-center justify-between gap-1 lg:flex-row">
-                            <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--text)]">
+                            <span className="flex min-w-0 max-w-full items-center gap-1.5 font-semibold text-[var(--text)]">
                               <TeamCrest team={opp} size={14} className="hidden shrink-0 lg:block" />
                               <span className="truncate">{opp.shortName}</span>
                             </span>
                             <span className="shrink-0 tabular-nums text-[var(--text-muted)]">
                               {m.score.home !== null && m.score.away !== null
                                 ? prefs.hidden ? "••" : `${m.score.home}-${m.score.away}`
-                                : dt.time}
+                                : dt.tentative ? "À conf." : dt.time}
                             </span>
                           </div>
                           <p className="mt-0.5 hidden truncate text-[9px] lg:block text-[var(--text-muted)]">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect } from "react";
+import { PushSettings } from "@/components/fan/PushSettings";
 import Link from "next/link";
 import { Bell, EyeOff, Star, Target } from "lucide-react";
 import { useFan, Prediction, type AlertKind } from "@/components/fan/FanProvider";
@@ -16,21 +17,14 @@ const options: Array<[AlertKind, string]> = [
 export default function MyOM() {
   const { prefs, scope, save, persistent } = useFan();
   const { envelope, error, loadData, timeZone, season } = useFootballData<MatchSummary[]>("matches");
-  const [info, setInfo] = useState("");
+  useEffect(() => {
+    if (location.hash === "#alertes") document.getElementById("alertes")?.scrollIntoView();
+  }, []);
+  const noLineup = envelope?.source === "football-data" || envelope?.source === "om-official";
   const favorites = Object.entries(prefs.favorites).filter(([key]) => key.startsWith(scope));
   const picks = Object.entries(prefs.predictions).filter(([key]) => key.startsWith(scope))
     .sort(([, a], [, b]) => Date.parse(b.date) - Date.parse(a.date));
   const next = envelope?.data.find(m => m.status.code === "UPCOMING" && m.status.shortApiCode !== "TBD");
-
-  async function enable() {
-    try {
-      if ("Notification" in window && navigator.serviceWorker?.controller) {
-        const permission = await Notification.requestPermission();
-        if (permission === "granted") return setInfo("Notifications autorisées sur cet appareil.");
-      }
-    } catch { /* The in-app banner remains available. */ }
-    setInfo("Notifications système indisponibles. Les alertes restent visibles dans l’application.");
-  }
 
   return (
     <div className="space-y-5">
@@ -79,7 +73,7 @@ export default function MyOM() {
             })}
           </Card>}
         </div>
-        <div className="space-y-5">
+        <div id="alertes" className="space-y-5">
           <Card className="p-5">
             <label className="flex cursor-pointer items-center justify-between gap-2">
               <span className="sport flex items-center gap-2 text-2xl"><EyeOff size={19} /> Mode sans spoiler</span>
@@ -90,15 +84,14 @@ export default function MyOM() {
           </Card>
           <Card className="p-5">
             <CardTitle className="flex items-center gap-2"><Bell size={18} /> Alertes de match</CardTitle>
-            <p className="my-3 text-sm text-[var(--text-muted)]">Sur l’accueil ou la fiche ouverte au premier plan. Pour les compositions, gardez la fiche ouverte dans les 75 minutes avant le match.</p>
+            <p className="my-3 text-sm text-[var(--text-muted)]">Choisissez les alertes à afficher sur l’accueil et la fiche du match.</p>
             {prefs.hidden && <p className="mb-2 text-sm text-[var(--gold)]">Alertes suspendues en mode sans spoiler.</p>}
             {options.map(([kind, label]) => <label key={kind} className="flex min-h-12 cursor-pointer items-center justify-between border-t border-[var(--border)] text-sm">
-              {label}
-              <input type="checkbox" className="size-5 accent-sky-500" disabled={prefs.hidden} checked={prefs.alerts[kind]}
+              <span>{label}{kind === "lineup" && noLineup && <small className="block text-[var(--text-muted)]">Indisponible avec cette source</small>}</span>
+              <input type="checkbox" className="size-5 accent-sky-500" disabled={prefs.hidden || (kind === "lineup" && noLineup)} checked={prefs.alerts[kind]}
                 onChange={() => save({ ...prefs, alerts: { ...prefs.alerts, [kind]: !prefs.alerts[kind] } })} />
             </label>)}
-            {!prefs.hidden && Object.values(prefs.alerts).some(Boolean) && <button className="fan-action mt-3" onClick={enable}>Autoriser les notifications système</button>}
-            <p role="status" className="mt-3 text-xs text-[var(--text-muted)]">{info}</p>
+            <PushSettings />
           </Card>
         </div>
       </div>

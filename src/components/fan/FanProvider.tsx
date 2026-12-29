@@ -9,6 +9,7 @@ type Favorite = Pick<PlayerSummary, "id" | "name" | "number" | "photo" | "positi
 type PickScore = { id: number; home: number; away: number; label: string; date: string };
 export type AlertKind = "kickoff" | "goals" | "lineup";
 type Preferences = {
+  push?: boolean;
   hidden: boolean;
   alerts: Record<AlertKind, boolean>;
   favorites: Record<string, Favorite>;

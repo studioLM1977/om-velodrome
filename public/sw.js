@@ -1,4 +1,4 @@
-const CACHE_VERSION = "om-velodrome-v4";
+const CACHE_VERSION = "om-velodrome-v5";
 const SHELL_ASSETS = [
   "/",
   "/matchs",
@@ -103,4 +103,25 @@ self.addEventListener("notificationclick", event => {
   if (Number.isSafeInteger(id) && id > 0) {
     event.waitUntil(self.clients.openWindow("/matchs/" + id));
   }
+});
+
+self.addEventListener("push", event => {
+  event.waitUntil((async () => {
+    let payload;
+    try { payload = event.data?.json(); } catch { return; }
+    if (!Number.isSafeInteger(payload?.id) || payload.id <= 0 ||
+        !Array.isArray(payload.changes) || typeof payload.stamp !== "number" ||
+        Date.now() - payload.stamp > 150000) return;
+    // Keep spoiler protection even if a preference change has not reached the server.
+    const cache = await caches.open("om-push-policy");
+    const allowed = await (await cache.match("/__om_alerts"))?.json();
+    if (!Array.isArray(allowed)) return;
+    const body = payload.changes.filter(change => allowed.includes(change.kind))
+      .map(change => change.text).join(" · ");
+    if (!body) return;
+    await self.registration.showNotification(payload.title, {
+      body, tag: "om-" + payload.id, icon: "/icons/icon-192.png",
+      data: { id: payload.id }, lang: "fr", renotify: true,
+    });
+  })());
 });

@@ -1,3 +1,4 @@
+import { mergeSchedule, schedule } from "./om-calendar";
 import { buildHeroMatchContext } from "./analytics";
 import {
   buildOverviewFromApi,
@@ -262,6 +263,30 @@ function detailTtl(match: MatchDetail | null) {
 }
 
 export async function getMatchesEnvelope(
+  season = getCurrentFootballSeason(), forceRefresh = false,
+): Promise<DataEnvelope<MatchSummary[]>> {
+  if (process.env.FOOTBALL_PROVIDER?.trim().toLowerCase() === "demo") {
+    return providerMatches(season, forceRefresh);
+  }
+  const [base, official] = await Promise.all([
+    providerMatches(season, forceRefresh), schedule(season, forceRefresh),
+  ]);
+  const usable = base.source !== "demo" && base.season === season;
+  if (!official.games.length && !usable) throw new Error("Calendrier officiel indisponible pour cette saison.");
+  const data = mergeSchedule(usable ? base.data : [], official.games, official.stale);
+  const fromArchive = official.stale && !!official.games.length;
+  const competitions = [...new Map(data.map(m => [m.competition.key, m.competition])).values()];
+  return { ...base, data, season, competitions,
+    availableSeasons: [...new Set([season, ...base.availableSeasons])].sort((a,b) => b-a),
+    source: usable ? base.source : "om-official", hasLiveMatch: data.some(m => m.status.isLive),
+    updatedAt: usable ? base.updatedAt : official.updatedAt,
+    stale: (usable && base.stale) || (!usable && fromArchive),
+    notice: fromArchive ? "Calendrier OM.fr du " + new Date(official.updatedAt).toLocaleDateString("fr-FR") + " · Actualisation en attente."
+      : usable ? base.notice : undefined,
+  };
+}
+
+async function providerMatches(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
 ): Promise<DataEnvelope<MatchSummary[]>> {
@@ -366,6 +391,32 @@ export async function getMatchesEnvelope(
 }
 
 export async function getMatchDetailEnvelope(
+  matchId: number, season = getCurrentFootballSeason(), forceRefresh = false,
+): Promise<DataEnvelope<MatchDetail | null>> {
+  if (process.env.FOOTBALL_PROVIDER?.trim().toLowerCase() === "demo") return providerDetail(matchId, season, forceRefresh);
+  const calendar = await getMatchesEnvelope(season, forceRefresh);
+  const game = calendar.data.find(m => m.id === matchId);
+  if (!game) return { ...calendar, data: null };
+  const full = matchId < 10000000000 ? await providerDetail(matchId, season, forceRefresh) : null;
+  const detail = full?.source === calendar.source && full.season === season ? full.data : null;
+  const events = game.scorers?.map((scorer, i) => ({
+    ...scorer, id: game.id + "-goal-" + i, isOm: scorer.teamId === (game.isHome ? game.homeTeam : game.awayTeam).id, detail: "But",
+  })) ?? [];
+  const recent = detail && !full?.stale && (detail.status.isLive || detail.status.code === "FINISHED");
+  const data: MatchDetail = {
+    ...game,
+    status: recent ? detail.status : game.status, score: recent ? detail.score : game.score,
+    omOutcome: recent ? detail.omOutcome : game.omOutcome,
+    events: detail?.events.length ? detail.events : events,
+    lineups: detail?.lineups ?? { home: null, away: null },
+    statistics: detail?.statistics ?? [],
+    h2h: detail?.h2h ?? { matches: [], draws: 0, opponentWins: 0, omWins: 0 },
+    notes: events.length && calendar.source === "football-data" ? ["Buteurs publiés par l’Olympique de Marseille."] : detail?.notes ?? ["Calendrier et résultats publiés par l’Olympique de Marseille."],
+  };
+  return { ...calendar, data, hasLiveMatch: data.status.isLive };
+}
+
+async function providerDetail(
   matchId: number,
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
@@ -730,6 +781,11 @@ export async function getOverviewEnvelope(
     );
   }
 
+  if (matchesEnv.source === "om-official") {
+    const data = buildOverviewFromFd(matchesEnv.data, { ligue1: null, europe: null, coupeDeFrance: null }, []);
+    return { ...matchesEnv, data };
+  }
+
   const [standingsEnv, squadEnv] = await Promise.all([
     getStandingsEnvelope(effectiveSeason, forceRefresh),
     getSquadEnvelope(effectiveSeason, forceRefresh),
@@ -782,7 +838,7 @@ export async function getStatsEnvelope(
   return {
     ...matchesEnv,
     notice: sameSource ? matchesEnv.notice : "Statistiques individuelles temporairement indisponibles.",
-    data: matchesEnv.source === "football-data"
+    data: matchesEnv.source !== "api-football"
       ? buildStatsFromFd(matchesEnv.data, squad)
       : buildStatsFromApi(matchesEnv.data, squad),
   };

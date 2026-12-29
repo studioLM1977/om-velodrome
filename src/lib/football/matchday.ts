@@ -18,3 +18,19 @@ export function matchChanges(before: MatchSummary | MatchDetail, after: MatchSum
   }
   return changes;
 }
+
+export function highlights(match: MatchDetail) {
+  const events = [...match.events].sort((a,b) => a.minute - b.minute || (a.extraMinute ?? 0) - (b.extraMinute ?? 0));
+  let home = 0;
+  let away = 0;
+  const moments = events.map(event => {
+    const goal = ["goal", "penalty", "own_goal"].includes(event.type);
+    if (goal) {
+      if (event.teamId === match.homeTeam.id) home++;
+      if (event.teamId === match.awayTeam.id) away++;
+    }
+    return { event, home, away, goal };
+  });
+  // Incomplete feeds or a different attribution of own goals cannot reconstruct the score.
+  return { moments, complete: home === match.score.home && away === match.score.away };
+}

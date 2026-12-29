@@ -25,7 +25,7 @@ import {
   Skeleton,
   TeamCrest,
 } from "@/components/ui/primitives";
-import { formatDateInTimeZone } from "@/lib/football/dates";
+import { matchDate, formatDateInTimeZone } from "@/lib/football/dates";
 import type { CompetitionKey, OverviewData } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
@@ -108,7 +108,7 @@ export default function HomePage() {
           <p className="text-sm text-[var(--text-muted)]">Choisissez une rencontre pour en révéler le score.</p>
           {data.recentForm.slice(-5).reverse().map(m => <Link key={m.id} href={`/matchs/${m.id}`} className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-sm">
             {m.homeTeam.shortName} – {m.awayTeam.shortName}
-            <span>{formatDateInTimeZone(m.dateUtc, timeZone).dateShort} →</span>
+            <span>{matchDate(m, timeZone).dateShort} →</span>
           </Link>)}
           <Link className="block text-sm text-[var(--accent-bright)]" href="/matchs">Tous les matchs →</Link>
         </Card>
@@ -121,10 +121,10 @@ export default function HomePage() {
             <CardTitle>{previous ? "Match précédent" : "Dernier résultat"}</CardTitle>
             {result && (
               <Link
-                href={`/matchs/${result.id}`}
+                href={`/matchs/${result.id}${result.scorers?.length ? "#tribune" : ""}`}
                 className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-bright)] hover:underline"
               >
-                Résumé
+                {result.scorers?.length ? "Temps forts" : "Résumé"}
                 <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             )}
@@ -432,7 +432,7 @@ export default function HomePage() {
               </p>
             ) : (
               data.upcomingMatches.map((m) => {
-                const dt = formatDateInTimeZone(m.dateUtc, timeZone);
+                const dt = matchDate(m, timeZone);
                 const opp = m.isHome ? m.awayTeam : m.homeTeam;
                 return (
                   <Link

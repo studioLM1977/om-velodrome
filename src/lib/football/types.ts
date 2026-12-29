@@ -48,6 +48,7 @@ export interface MatchScorerSummary {
 }
 
 export interface MatchSummary {
+  channels?: string[];
   id: number;
   dateUtc: string;
   season: number;
@@ -138,7 +139,6 @@ export interface H2HSummary {
 }
 
 export interface MatchDetail extends MatchSummary {
-  channels?: string[];
   events: MatchEvent[];
   lineups: {
     home: TeamLineup | null;
@@ -427,7 +427,7 @@ export interface SearchResultItem {
   badge?: string;
 }
 
-export type DataSource = "football-data" | "api-football" | "demo";
+export type DataSource = "football-data" | "api-football" | "om-official" | "demo";
 
 export interface DataEnvelope<T> {
   data: T;

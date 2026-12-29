@@ -20,8 +20,8 @@ export async function GET(
     if (!env.data) {
       return NextResponse.json({ error: "Match introuvable" }, { status: 404 });
     }
-    const channels = env.source === "demo" || env.data.status.code === "FINISHED"
-      ? [] : await getChannels(env.data);
+    const channels = env.data.channels ?? (env.source === "demo" || env.data.status.code === "FINISHED"
+      ? [] : await getChannels(env.data));
     return NextResponse.json({ ...env, data: { ...env.data, channels } }, {
       headers: buildApiCacheHeaders(1800, {
         forceRefresh: refresh,

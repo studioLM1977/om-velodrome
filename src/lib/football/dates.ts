@@ -247,3 +247,10 @@ export function getCountdownParts(
   const seconds = totalSeconds % 60;
   return { days, hours, minutes, seconds, isPast: false };
 }
+
+// Provisional dates are calendar days in France, never a midnight kick-off.
+export function matchDate(match: { dateUtc: string; status: { shortApiCode: string; code: MatchStatusCode } }, timeZone: string) {
+  const tentative = match.status.shortApiCode === "TBD" || match.status.code === "POSTPONED";
+  const dt = formatDateInTimeZone(match.dateUtc, tentative ? "Europe/Paris" : timeZone);
+  return { ...dt, time: tentative ? "À confirmer" : dt.time, tentative };
+}

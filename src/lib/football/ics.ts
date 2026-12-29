@@ -81,6 +81,7 @@ export function generateCalendarIcs(
   ];
 
   for (const match of matches) {
+    if (match.status.shortApiCode === "TBD" || match.status.code === "POSTPONED") continue;
     lines.push(...buildEventLines(match, dtStamp));
   }
 

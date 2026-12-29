@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Check, Share2 } from "lucide-react";
-import { formatDateInTimeZone } from "@/lib/football/dates";
+import { matchDate } from "@/lib/football/dates";
 import type { MatchSummary } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
@@ -20,12 +20,12 @@ export function ShareMatchButton({
   const [copied, setCopied] = useState(false);
 
   const handleShare = async () => {
-    const dt = formatDateInTimeZone(match.dateUtc, timeZone);
+    const dt = matchDate(match, timeZone);
     const hasScore = match.score.home !== null && match.score.away !== null;
     const title = `${match.homeTeam.name} vs ${match.awayTeam.name}`;
     const text = hasScore
       ? `${title} — ${match.score.home}-${match.score.away} (${match.status.label}, ${match.competition.shortName})`
-      : `${title} — ${dt.dateShort} à ${dt.time} (${match.venue}, ${match.competition.shortName})`;
+      : `${title} — ${dt.dateShort} · ${dt.time} (${match.venue}, ${match.competition.shortName})`;
     const url =
       typeof window !== "undefined"
         ? `${window.location.origin}/matchs/${match.id}`
