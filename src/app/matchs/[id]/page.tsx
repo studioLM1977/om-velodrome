@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/layout/AppProvider";
 import { Pitch2D } from "@/components/match/Pitch2D";
+import { ShareMatchButton } from "@/components/match/ShareMatchButton";
 import {
   Badge,
   Card,
@@ -138,13 +139,16 @@ export default function MatchDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Retour au calendrier
         </Link>
-        <a
-          href={`/api/om/matches/${match.id}/ics?season=${match.season}`}
-          className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--border-strong)]"
-        >
-          <CalendarPlus className="h-4 w-4 text-[var(--accent-bright)]" />
-          Export .ics
-        </a>
+        <div className="flex items-center gap-2">
+          <ShareMatchButton match={match} timeZone={timeZone} variant="surface" />
+          <a
+            href={`/api/om/matches/${match.id}/ics?season=${match.season}`}
+            className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--border-strong)]"
+          >
+            <CalendarPlus className="h-4 w-4 text-[var(--accent-bright)]" />
+            Export .ics
+          </a>
+        </div>
       </div>
 
       {/* Scoreboard Hero */}

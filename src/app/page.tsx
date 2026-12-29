@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "@/components/layout/AppProvider";
 import { MatchHero } from "@/components/match/MatchHero";
+import { OmNewsWidget } from "@/components/news/OmNewsWidget";
 import {
   Badge,
   Card,
@@ -498,6 +499,9 @@ export default function HomePage() {
           </div>
         </Card>
       </div>
+
+      {/* Official OM.fr News */}
+      <OmNewsWidget />
     </div>
   );
 }

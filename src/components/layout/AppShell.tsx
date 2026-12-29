@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAppContext } from "./AppProvider";
 import { CommandSearch } from "./CommandSearch";
+import { InstallPwaPrompt } from "./InstallPwaPrompt";
 import { TeamCrest } from "@/components/ui/primitives";
 import { formatSeasonLabel } from "@/lib/football/config";
 import { formatRelativeUpdated } from "@/lib/football/dates";
@@ -116,7 +117,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-[var(--border)] p-4">
+        <div className="space-y-2.5 border-t border-[var(--border)] p-4">
+          <InstallPwaPrompt layout="sidebar" />
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-[var(--text)]">
@@ -256,6 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Page Content */}
         <main className="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 pt-5 pb-24 sm:px-6 lg:py-7 lg:pb-10">
+          <InstallPwaPrompt layout="banner" />
           {children}
         </main>
       </div>

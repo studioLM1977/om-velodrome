@@ -1,4 +1,4 @@
-const CACHE_VERSION = "om-velodrome-v1";
+const CACHE_VERSION = "om-velodrome-v2";
 const SHELL_ASSETS = [
   "/",
   "/matchs",
@@ -11,7 +11,14 @@ const SHELL_ASSETS = [
   "/icons/icon-512.png",
 ];
 
-const CACHEABLE_API_PREFIXES = ["/api/om/matches", "/api/om/overview"];
+const CACHEABLE_API_PREFIXES = [
+  "/api/om/matches",
+  "/api/om/overview",
+  "/api/om/standings",
+  "/api/om/squad",
+  "/api/om/club",
+  "/api/om/news",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

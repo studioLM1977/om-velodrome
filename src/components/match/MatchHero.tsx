@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarPlus, MapPin, Radio } from "lucide-react";
 import { motion } from "framer-motion";
 import { Countdown } from "./Countdown";
+import { ShareMatchButton } from "./ShareMatchButton";
 import { Badge, TeamCrest } from "@/components/ui/primitives";
 import { formatDateInTimeZone } from "@/lib/football/dates";
 import type { MatchSummary } from "@/lib/football/types";
@@ -137,6 +138,7 @@ export function MatchHero({
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <ShareMatchButton match={match} timeZone={timeZone} variant="hero" />
             <a
               href={`/api/om/matches/${match.id}/ics?season=${match.season}`}
               className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/15"
