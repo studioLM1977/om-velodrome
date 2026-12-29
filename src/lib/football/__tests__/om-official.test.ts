@@ -1,39 +1,47 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSanityPortraitUrl,
+  deterministicOmPlayerId,
   matchOmOfficialPerson,
   normalizePersonName,
+  parseOmOfficialPlayerBioHtml,
   parseOmOfficialSquadHtml,
   type OmOfficialPerson,
 } from "../om-official";
 
-const REAL_OM_FR_ENTRIES: Array<{ name: string; slug: string; number: number }> = [
-  { name: "Jeffrey de Lange", slug: "jeffrey-de-lange", number: 1 },
-  { name: "Jelle Van Neck", slug: "jelle-van-neck", number: 40 },
-  { name: "Ibrahim Gomis", slug: "ibrahim-gomis", number: 41 },
-  { name: "Théo Vermot", slug: "theo-vermot", number: 92 },
-  { name: "Conrad Jaden Egan-Riley", slug: "conrad-jaden-egan-riley", number: 4 },
-  { name: "Derek Cornelius", slug: "derek-cornelius", number: 13 },
-  { name: "Bamo Meïté", slug: "bamo-meite", number: 18 },
-  { name: "Nayef Aguerd", slug: "nayef-aguerd", number: 21 },
-  { name: "Timothy Weah", slug: "timothy-weah", number: 22 },
-  { name: "Ulisses Garcia", slug: "ulisses-garcia", number: 25 },
-  { name: "Emerson Palmieri", slug: "emerson-palmieri", number: 33 },
-  { name: "Kelyann Bezahaf", slug: "kelyann-bezahaf", number: 42 },
-  { name: "Alexi Koum", slug: "alexi-koum", number: 46 },
-  { name: "Tochukwu Nnadi", slug: "tochukwu-nnadi", number: 6 },
-  { name: "Angel Gomes", slug: "angel-gomes", number: 7 },
-  { name: "Himad Abdelli", slug: "himad-abdelli", number: 8 },
-  { name: "Geoffrey Kondogbia", slug: "geoffrey-kondogbia", number: 19 },
-  { name: "Pierre-Emile Højbjerg", slug: "pierre-emile-h-jbjerg", number: 23 },
-  { name: "Nouhoum Kamissoko", slug: "nouhoum-kamissoko", number: 42 },
-  { name: "Amine Harit", slug: "amine-harit", number: 77 },
-  { name: "Amine Gouiri", slug: "amine-gouiri", number: 9 },
-  { name: "Neal Maupay", slug: "neal-maupay", number: 11 },
-  { name: "Igor Paixão", slug: "igor-paixao", number: 14 },
-  { name: "Faris Moumbagna", slug: "faris-moumbagna", number: 29 },
-  { name: "Tadjidine Mmadi", slug: "tadjidine-mmadi", number: 43 },
-  { name: "Keyliane Abdallah", slug: "keyliane-abdallah", number: 48 },
+const REAL_OM_FR_ENTRIES: Array<{
+  name: string;
+  slug: string;
+  number: number;
+  position: OmOfficialPerson["position"];
+  positionLabel: string;
+}> = [
+  { name: "Jeffrey de Lange", slug: "jeffrey-de-lange", number: 1, position: "Goalkeeper", positionLabel: "Gardien" },
+  { name: "Jelle Van Neck", slug: "jelle-van-neck", number: 40, position: "Goalkeeper", positionLabel: "Gardien" },
+  { name: "Ibrahim Gomis", slug: "ibrahim-gomis", number: 41, position: "Goalkeeper", positionLabel: "Gardien" },
+  { name: "Théo Vermot", slug: "theo-vermot", number: 92, position: "Goalkeeper", positionLabel: "Gardien" },
+  { name: "Conrad Jaden Egan-Riley", slug: "conrad-jaden-egan-riley", number: 4, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Derek Cornelius", slug: "derek-cornelius", number: 13, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Bamo Meïté", slug: "bamo-meite", number: 18, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Nayef Aguerd", slug: "nayef-aguerd", number: 21, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Timothy Weah", slug: "timothy-weah", number: 22, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Ulisses Garcia", slug: "ulisses-garcia", number: 25, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Emerson Palmieri", slug: "emerson-palmieri", number: 33, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Kelyann Bezahaf", slug: "kelyann-bezahaf", number: 42, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Alexi Koum", slug: "alexi-koum", number: 46, position: "Defender", positionLabel: "Défenseur" },
+  { name: "Tochukwu Nnadi", slug: "tochukwu-nnadi", number: 6, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Angel Gomes", slug: "angel-gomes", number: 7, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Himad Abdelli", slug: "himad-abdelli", number: 8, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Geoffrey Kondogbia", slug: "geoffrey-kondogbia", number: 19, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Pierre-Emile Højbjerg", slug: "pierre-emile-h-jbjerg", number: 23, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Nouhoum Kamissoko", slug: "nouhoum-kamissoko", number: 42, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Amine Harit", slug: "amine-harit", number: 77, position: "Midfielder", positionLabel: "Milieu" },
+  { name: "Amine Gouiri", slug: "amine-gouiri", number: 9, position: "Attacker", positionLabel: "Attaquant" },
+  { name: "Neal Maupay", slug: "neal-maupay", number: 11, position: "Attacker", positionLabel: "Attaquant" },
+  { name: "Igor Paixão", slug: "igor-paixao", number: 14, position: "Attacker", positionLabel: "Attaquant" },
+  { name: "Faris Moumbagna", slug: "faris-moumbagna", number: 29, position: "Attacker", positionLabel: "Attaquant" },
+  { name: "Tadjidine Mmadi", slug: "tadjidine-mmadi", number: 43, position: "Attacker", positionLabel: "Attaquant" },
+  { name: "Keyliane Abdallah", slug: "keyliane-abdallah", number: 48, position: "Attacker", positionLabel: "Attaquant" },
 ];
 
 const CANDIDATES: OmOfficialPerson[] = REAL_OM_FR_ENTRIES.map((p, idx) => ({
@@ -85,12 +93,41 @@ describe("om-official", () => {
     );
   });
 
-  it("parses OM.fr SSR HTML into deduplicated players and staff", () => {
+  it("generates stable deterministic player IDs in [900000, 989999]", () => {
+    const id1 = deterministicOmPlayerId("kelyann-bezahaf");
+    const id2 = deterministicOmPlayerId("kelyann-bezahaf");
+    const id3 = deterministicOmPlayerId("alexi-koum");
+    const id4 = deterministicOmPlayerId("nouhoum-kamissoko");
+    expect(id1).toBe(id2);
+    expect(id1).toBeGreaterThanOrEqual(900000);
+    expect(id1).toBeLessThan(990000);
+    expect(new Set([id1, id3, id4]).size).toBe(3);
+  });
+
+  it("parses OM.fr SSR HTML into deduplicated players with section positions and staff", () => {
+    const encodedGomis = encodeURIComponent(
+      "https://cdn.sanity.io/images/2omis1jj/production/gomis-700x970.jpg",
+    );
+    const encodedKoum = encodeURIComponent(
+      "https://cdn.sanity.io/images/2omis1jj/production/koum-700x970.jpg",
+    );
     const encodedGouiri = encodeURIComponent(
       "https://cdn.sanity.io/images/2omis1jj/production/gouiri-700x970.jpg",
     );
     const sampleHtml = `
       <a href="/fr/equipe/hommes/calendrier">Calendrier</a>
+      <section>
+        <h2>Gardiens</h2>
+        <a class="group" aria-label="Ibrahim Gomis, n°41" href="/fr/equipe/hommes/ibrahim-gomis">
+          <img srcSet="/_next/image?url=${encodedGomis}&amp;w=750&amp;q=75 1x" />
+        </a>
+      </section>
+      <section>
+        <h2>Défenseurs</h2>
+        <a class="group" aria-label="Alexi Koum, n°46" href="/fr/equipe/hommes/alexi-koum">
+          <img srcSet="/_next/image?url=${encodedKoum}&amp;w=750&amp;q=75 1x" />
+        </a>
+      </section>
       <section>
         <h2>Attaquants</h2>
         <a class="group" aria-label="Amine Gouiri, n°9" href="/fr/equipe/hommes/amine-gouiri">
@@ -111,16 +148,26 @@ describe("om-official", () => {
     `;
 
     const dir = parseOmOfficialSquadHtml(sampleHtml);
-    expect(dir.players).toHaveLength(1);
+    expect(dir.players).toHaveLength(3);
     expect(dir.players[0]).toMatchObject({
-      name: "Amine Gouiri",
-      slug: "amine-gouiri",
-      number: 9,
+      name: "Ibrahim Gomis",
+      slug: "ibrahim-gomis",
+      number: 41,
       role: "player",
+      position: "Goalkeeper",
+      positionLabel: "Gardien",
     });
-    expect(dir.players[0]?.photo).toContain(
-      "https://cdn.sanity.io/images/2omis1jj/production/gouiri-700x970.jpg?w=320&h=320",
-    );
+    expect(dir.players[1]).toMatchObject({
+      name: "Alexi Koum",
+      position: "Defender",
+      positionLabel: "Défenseur",
+    });
+    expect(dir.players[2]).toMatchObject({
+      name: "Amine Gouiri",
+      number: 9,
+      position: "Attacker",
+      positionLabel: "Attaquant",
+    });
 
     expect(dir.staff).toHaveLength(1);
     expect(dir.staff[0]).toMatchObject({
@@ -128,6 +175,29 @@ describe("om-official", () => {
       slug: "bruno-genesio",
       number: 1,
       role: "staff",
+      position: null,
+    });
+  });
+
+  it("parses OM.fr player bio RSC payload independently even when fields are null", () => {
+    const gouiriHtml = `<script>self.__next_f.push([1,"{\\"name\\":\\"Amine Gouiri\\",\\"slug\\":\\"amine-gouiri\\",\\"number\\":9,\\"teamKey\\":\\"men\\",\\"position\\":\\"Attaquant\\",\\"positionKey\\":\\"attacker\\",\\"nationality\\":\\"Algeria\\",\\"secondNationality\\":null,\\"dateOfBirth\\":\\"$D2000-02-15T00:00:00.000Z\\",\\"placeOfBirth\\":\\"Bourgoin-Jallieu\\",\\"height\\":181,\\"weight\\":80,\\"foot\\":\\"right\\"}"])</script>`;
+    expect(parseOmOfficialPlayerBioHtml(gouiriHtml, "amine-gouiri")).toEqual({
+      nationality: "Algeria",
+      dateOfBirth: "2000-02-15T00:00:00.000Z",
+      placeOfBirth: "Bourgoin-Jallieu",
+      height: "1,81 m",
+      weight: "80 kg",
+      preferredFoot: "Droit",
+    });
+
+    const kamissokoHtml = `<script>self.__next_f.push([1,"{\\"name\\":\\"Nouhoum Kamissoko\\",\\"slug\\":\\"nouhoum-kamissoko\\",\\"number\\":42,\\"teamKey\\":\\"men\\",\\"position\\":\\"Milieu\\",\\"positionKey\\":\\"midfielder\\",\\"nationality\\":null,\\"secondNationality\\":null,\\"dateOfBirth\\":\\"$D2004-12-27T00:00:00.000Z\\",\\"placeOfBirth\\":\\"Bamako\\",\\"height\\":null,\\"weight\\":null,\\"foot\\":\\"right\\"}"])</script>`;
+    expect(parseOmOfficialPlayerBioHtml(kamissokoHtml, "nouhoum-kamissoko")).toEqual({
+      nationality: null,
+      dateOfBirth: "2004-12-27T00:00:00.000Z",
+      placeOfBirth: "Bamako",
+      height: null,
+      weight: null,
+      preferredFoot: "Droit",
     });
   });
 
@@ -149,6 +219,9 @@ describe("om-official", () => {
     expect(matchOmOfficialPerson("Pierre Emile Højbjerg", CANDIDATES)?.name).toBe(
       "Pierre-Emile Højbjerg",
     );
+    expect(matchOmOfficialPerson("Ibrahim Gomis", CANDIDATES)?.position).toBe(
+      "Goalkeeper",
+    );
   });
 
   it("refuses ambiguous mononym matches", () => {
@@ -159,6 +232,8 @@ describe("om-official", () => {
         number: 9,
         photo: "https://cdn.sanity.io/images/2omis1jj/production/a.jpg",
         role: "player",
+        position: "Attacker",
+        positionLabel: "Attaquant",
       },
       {
         name: "Amine Harit",
@@ -166,6 +241,8 @@ describe("om-official", () => {
         number: 77,
         photo: "https://cdn.sanity.io/images/2omis1jj/production/b.jpg",
         role: "player",
+        position: "Midfielder",
+        positionLabel: "Milieu",
       },
     ];
     expect(matchOmOfficialPerson("Amine", ambiguous)).toBeNull();

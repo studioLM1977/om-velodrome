@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useAppContext } from "@/components/layout/AppProvider";
 import { PlayerRadarCompare } from "@/components/squad/PlayerRadarCompare";
 import {
@@ -113,11 +113,24 @@ export default function PlayerDetailPage() {
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {player.name}
             </h1>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300">
-              <span>{player.age} ans</span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
+              {player.age > 0 && <span>{player.age} ans</span>}
               {player.height && <span>{player.height}</span>}
+              {player.weight && <span>{player.weight}</span>}
               {player.preferredFoot && <span>Pied : {player.preferredFoot}</span>}
+              {player.placeOfBirth && <span>Né à {player.placeOfBirth}</span>}
             </div>
+            {player.omUrl && (
+              <a
+                href={player.omUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7DD3FC] transition-colors hover:text-white"
+              >
+                Fiche officielle OM.fr
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
           </div>
 
           <div className="grid grid-cols-4 gap-2 sm:gap-3">

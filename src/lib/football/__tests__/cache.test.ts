@@ -44,6 +44,24 @@ describe("server cache", () => {
     expect(calls).toBe(1);
   });
 
+  it("deduplicates concurrent in-flight calls even when forceRefresh is true", async () => {
+    let calls = 0;
+    const fetcher = async () => {
+      calls += 1;
+      await new Promise((r) => setTimeout(r, 25));
+      return "fresh";
+    };
+
+    const [a, b] = await Promise.all([
+      getOrSetCache("k-inflight-force", fetcher, { ttlMs: 5000, forceRefresh: true }),
+      getOrSetCache("k-inflight-force", fetcher, { ttlMs: 5000, forceRefresh: true }),
+    ]);
+
+    expect(a.value).toBe("fresh");
+    expect(b.value).toBe("fresh");
+    expect(calls).toBe(1);
+  });
+
   it("enforces manual refresh cooldown and returns stale cache on error", async () => {
     const fetcher = vi
       .fn()

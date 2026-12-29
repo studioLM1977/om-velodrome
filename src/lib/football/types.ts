@@ -262,8 +262,12 @@ export interface PlayerSummary {
   nationality: string;
   age: number;
   height?: string | null;
+  weight?: string | null;
+  placeOfBirth?: string | null;
   photo?: string | null;
   preferredFoot?: "Droit" | "Gauche" | "Ambidextre" | null;
+  omSlug?: string | null;
+  omUrl?: string | null;
   totals: {
     appearances: number;
     starts: number;

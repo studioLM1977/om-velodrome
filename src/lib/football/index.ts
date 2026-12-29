@@ -23,6 +23,7 @@ import {
   fetchFdTeam,
 } from "./football-data";
 import {
+  enrichPlayerWithOmOfficialBio,
   enrichSquadWithOmOfficial,
   findOmOfficialCoachPhoto,
 } from "./om-official";
@@ -145,7 +146,7 @@ async function resolveContext(
     try {
       const res = await getOrSetCache(
         "fd:team",
-        () => fetchFdTeam(),
+        () => fetchFdTeam(forceRefresh),
         { ttlMs: TTL_SQUAD_MS, forceRefresh },
       );
       return {
@@ -277,14 +278,14 @@ export async function getMatchesEnvelope(
     try {
       const cached = await getOrSetCache(
         `fd:matches:${targetSeason}`,
-        () => fetchFdMatches(targetSeason),
+        () => fetchFdMatches(targetSeason, forceRefresh),
         { ttlMs: TTL_MATCHES_MS, forceRefresh },
       );
       const hasLive = cached.value.some((m) => m.status.isLive);
       const liveAdjusted = hasLive
         ? await getOrSetCache(
             `fd:matches-live:${targetSeason}`,
-            () => fetchFdMatches(targetSeason),
+            () => fetchFdMatches(targetSeason, forceRefresh),
             { ttlMs: TTL_LIVE_MS, forceRefresh },
           )
         : cached;
@@ -397,7 +398,7 @@ export async function getMatchDetailEnvelope(
     try {
       const cached = await getOrSetCache(
         `fd:match:${matchId}`,
-        () => fetchFdMatchDetail(matchId, targetSeason),
+        () => fetchFdMatchDetail(matchId, targetSeason, forceRefresh),
         { ttlMs: TTL_MATCHES_MS, forceRefresh },
       );
       return makeEnvelope(
@@ -468,7 +469,12 @@ export async function getStandingsEnvelope(
     try {
       const cached = await getOrSetCache(
         `fd:standings:${targetSeason}`,
-        () => fetchFdStandings(targetSeason, ctx.fdTeamRaw?.runningCompetitions ?? []),
+        () =>
+          fetchFdStandings(
+            targetSeason,
+            ctx.fdTeamRaw?.runningCompetitions ?? [],
+            forceRefresh,
+          ),
         { ttlMs: TTL_STANDINGS_MS, forceRefresh },
       );
       return makeEnvelope(
@@ -567,10 +573,19 @@ export async function getSquadEnvelope(
       const teamRaw = ctx.fdTeamRaw;
       const cached = await getOrSetCache(
         `fd:squad:${targetSeason}`,
-        () => fetchFdSquad(targetSeason, teamRaw, teamRaw.runningCompetitions ?? []),
+        () =>
+          fetchFdSquad(
+            targetSeason,
+            teamRaw,
+            teamRaw.runningCompetitions ?? [],
+            forceRefresh,
+          ),
         { ttlMs: TTL_SQUAD_MS, forceRefresh },
       );
-      const enriched = await enrichSquadWithOmOfficial(cached.value, forceRefresh);
+      const enriched = await enrichSquadWithOmOfficial(cached.value, {
+        forceRefresh,
+        includeAdditionalPlayers: targetSeason === getCurrentFootballSeason(),
+      });
       return makeEnvelope(
         enriched,
         cached.updatedAt,
@@ -597,7 +612,10 @@ export async function getSquadEnvelope(
       () => fetchApiSquad(targetSeason),
       { ttlMs: TTL_SQUAD_MS, forceRefresh },
     );
-    const enriched = await enrichSquadWithOmOfficial(cached.value, forceRefresh);
+    const enriched = await enrichSquadWithOmOfficial(cached.value, {
+      forceRefresh,
+      includeAdditionalPlayers: targetSeason === getCurrentFootballSeason(),
+    });
     return makeEnvelope(
       enriched,
       cached.updatedAt,
@@ -619,7 +637,11 @@ export async function getSquadEnvelope(
             () => fetchApiSquad(clamped.effectiveSeason),
             { ttlMs: TTL_SQUAD_MS, forceRefresh: false },
           );
-          const enriched = await enrichSquadWithOmOfficial(retryRes.value, false);
+          const enriched = await enrichSquadWithOmOfficial(retryRes.value, {
+            forceRefresh: false,
+            includeAdditionalPlayers:
+              clamped.effectiveSeason === getCurrentFootballSeason(),
+          });
           return makeEnvelope(
             enriched,
             retryRes.updatedAt,
@@ -660,15 +682,28 @@ export async function getPlayerDetailEnvelope(
       data: getDemoPlayerDetail(playerId, squadEnv.season),
     };
   }
-  if (squadEnv.source === "football-data") {
+  const detail =
+    squadEnv.source === "football-data"
+      ? buildPlayerDetailFromFd(playerId, squadEnv.data)
+      : buildPlayerDetailFromApi(playerId, squadEnv.data);
+
+  if (!detail) {
     return {
       ...squadEnv,
-      data: buildPlayerDetailFromFd(playerId, squadEnv.data),
+      data: null,
     };
   }
+
+  const enrichedPlayer = await enrichPlayerWithOmOfficialBio(
+    detail.player,
+    forceRefresh,
+  );
   return {
     ...squadEnv,
-    data: buildPlayerDetailFromApi(playerId, squadEnv.data),
+    data: {
+      ...detail,
+      player: enrichedPlayer,
+    },
   };
 }
 

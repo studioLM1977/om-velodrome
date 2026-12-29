@@ -138,9 +138,12 @@ interface FdH2HResponse {
   matches?: FdMatch[];
 }
 
+type NextFetchInit = RequestInit & { next?: { revalidate?: number } };
+
 async function fdFetch<T>(
   path: string,
   params?: Record<string, string | number>,
+  options?: { revalidateSeconds?: number; forceRefresh?: boolean },
 ): Promise<T> {
   const token = getFootballDataApiKey();
   if (!token) {
@@ -157,13 +160,32 @@ async function fdFetch<T>(
     }
   }
 
-  const res = await fetch(url.toString(), {
+  const init: NextFetchInit = {
     headers: {
       "X-Auth-Token": token,
       Accept: "application/json",
     },
-    cache: "no-store",
-  });
+    ...(options?.forceRefresh
+      ? { cache: "no-store" as const }
+      : { next: { revalidate: options?.revalidateSeconds ?? 1800 } }),
+  };
+
+  let res = await fetch(url.toString(), init);
+
+  if (res.status === 429) {
+    const retryAfterHeader = res.headers.get("retry-after");
+    const retryAfterSeconds = retryAfterHeader
+      ? Number.parseInt(retryAfterHeader, 10)
+      : Number.NaN;
+    if (
+      Number.isInteger(retryAfterSeconds) &&
+      retryAfterSeconds >= 1 &&
+      retryAfterSeconds <= 3
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, retryAfterSeconds * 1000));
+      res = await fetch(url.toString(), init);
+    }
+  }
 
   if (!res.ok) {
     let detail = "";
@@ -461,12 +483,16 @@ function mapFdMatchToSummary(m: FdMatch, fallbackSeason: number): MatchSummary {
   return summary;
 }
 
-export async function fetchFdTeam(): Promise<{
+export async function fetchFdTeam(forceRefresh = false): Promise<{
   raw: FdTeamResponse;
   competitions: CompetitionMeta[];
   availableSeasons: number[];
 }> {
-  const raw = await fdFetch<FdTeamResponse>(`teams/${OM_FOOTBALL_DATA_TEAM_ID}`);
+  const raw = await fdFetch<FdTeamResponse>(
+    `teams/${OM_FOOTBALL_DATA_TEAM_ID}`,
+    undefined,
+    { revalidateSeconds: 21600, forceRefresh },
+  );
   const comps: CompetitionMeta[] = [];
   for (const c of raw.runningCompetitions ?? []) {
     const key = classifyFdCompetitionKey(c.code, c.name);
@@ -487,10 +513,14 @@ export async function fetchFdTeam(): Promise<{
   };
 }
 
-export async function fetchFdMatches(season: number): Promise<MatchSummary[]> {
+export async function fetchFdMatches(
+  season: number,
+  forceRefresh = false,
+): Promise<MatchSummary[]> {
   const res = await fdFetch<{ matches?: FdMatch[] }>(
     `teams/${OM_FOOTBALL_DATA_TEAM_ID}/matches`,
     { season },
+    { revalidateSeconds: 900, forceRefresh },
   );
   return (res.matches ?? [])
     .map((m) => mapFdMatchToSummary(m, season))
@@ -500,8 +530,13 @@ export async function fetchFdMatches(season: number): Promise<MatchSummary[]> {
 export async function fetchFdMatchDetail(
   matchId: number,
   season: number,
+  forceRefresh = false,
 ): Promise<MatchDetail | null> {
-  const raw = await fdFetch<FdMatch>(`matches/${matchId}`);
+  const raw = await fdFetch<FdMatch>(
+    `matches/${matchId}`,
+    undefined,
+    { revalidateSeconds: 300, forceRefresh },
+  );
   const summary = mapFdMatchToSummary(raw, season);
 
   let h2hMatches: MatchSummary[] = [];
@@ -510,9 +545,11 @@ export async function fetchFdMatchDetail(
   let opponentWins = 0;
 
   try {
-    const h2h = await fdFetch<FdH2HResponse>(`matches/${matchId}/head2head`, {
-      limit: 6,
-    });
+    const h2h = await fdFetch<FdH2HResponse>(
+      `matches/${matchId}/head2head`,
+      { limit: 6 },
+      { revalidateSeconds: 300, forceRefresh },
+    );
     h2hMatches = (h2h.matches ?? [])
       .map((m) => mapFdMatchToSummary(m, season))
       .sort((a, b) => new Date(b.dateUtc).getTime() - new Date(a.dateUtc).getTime());
@@ -567,17 +604,21 @@ function mapFdStandingTable(
 export async function fetchFdStandings(
   season: number,
   runningCompetitions: FdCompetitionRef[] = [],
+  forceRefresh = false,
 ): Promise<StandingsBundle> {
   const result: StandingsBundle = {
     ligue1: null,
     europe: null,
     coupeDeFrance: null,
   };
+  let lastError: unknown = null;
 
   try {
-    const fl1 = await fdFetch<FdStandingsResponse>("competitions/FL1/standings", {
-      season,
-    });
+    const fl1 = await fdFetch<FdStandingsResponse>(
+      "competitions/FL1/standings",
+      { season },
+      { revalidateSeconds: 3600, forceRefresh },
+    );
     const total = fl1.standings.find((s) => s.type === "TOTAL")?.table ?? [];
     const home = fl1.standings.find((s) => s.type === "HOME")?.table ?? total;
     const away = fl1.standings.find((s) => s.type === "AWAY")?.table ?? total;
@@ -590,7 +631,8 @@ export async function fetchFdStandings(
         away: mapFdStandingTable(away, "ligue1"),
       },
     };
-  } catch {
+  } catch (err) {
+    lastError = err;
     result.ligue1 = null;
   }
 
@@ -600,9 +642,11 @@ export async function fetchFdStandings(
 
   if (hasCl) {
     try {
-      const cl = await fdFetch<FdStandingsResponse>("competitions/CL/standings", {
-        season,
-      });
+      const cl = await fdFetch<FdStandingsResponse>(
+        "competitions/CL/standings",
+        { season },
+        { revalidateSeconds: 3600, forceRefresh },
+      );
       const tableRows =
         cl.standings.find((s) => s.type === "TOTAL")?.table ??
         cl.standings[0]?.table ??
@@ -615,9 +659,14 @@ export async function fetchFdStandings(
           knockoutRounds: [],
         };
       }
-    } catch {
+    } catch (err) {
+      if (!lastError) lastError = err;
       result.europe = null;
     }
+  }
+
+  if (result.ligue1 === null && result.europe === null && lastError) {
+    throw lastError;
   }
 
   return result;
@@ -627,6 +676,7 @@ export async function fetchFdSquad(
   season: number,
   teamRaw: FdTeamResponse,
   runningCompetitions: FdCompetitionRef[] = [],
+  forceRefresh = false,
 ): Promise<PlayerSummary[]> {
   const byId = new Map<number, PlayerSummary>();
 
@@ -672,6 +722,7 @@ export async function fetchFdSquad(
       const scorers = await fdFetch<FdScorersResponse>(
         `competitions/${code}/scorers`,
         { season, limit: 100 },
+        { revalidateSeconds: 21600, forceRefresh },
       );
       const compMeta = toCompetitionMeta(scorers.competition);
       for (const s of scorers.scorers ?? []) {

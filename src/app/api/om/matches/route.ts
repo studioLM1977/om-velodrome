@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
         headers: buildApiCacheHeaders(1800, {
           forceRefresh: refresh,
           hasLiveMatch: env.hasLiveMatch,
+          degraded: Boolean(env.stale || (env.source === "demo" && env.notice)),
         }),
       },
     );

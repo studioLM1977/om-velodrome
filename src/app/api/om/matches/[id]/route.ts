@@ -23,6 +23,7 @@ export async function GET(
       headers: buildApiCacheHeaders(1800, {
         forceRefresh: refresh,
         hasLiveMatch: env.hasLiveMatch,
+        degraded: Boolean(env.stale || (env.source === "demo" && env.notice)),
       }),
     });
   } catch (err) {

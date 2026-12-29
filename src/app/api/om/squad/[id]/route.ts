@@ -20,7 +20,10 @@ export async function GET(
       return NextResponse.json({ error: "Joueur introuvable" }, { status: 404 });
     }
     return NextResponse.json(env, {
-      headers: buildApiCacheHeaders(21600, { forceRefresh: refresh }),
+      headers: buildApiCacheHeaders(21600, {
+        forceRefresh: refresh,
+        degraded: Boolean(env.stale || (env.source === "demo" && env.notice)),
+      }),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erreur interne";

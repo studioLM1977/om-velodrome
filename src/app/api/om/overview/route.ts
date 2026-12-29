@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
       headers: buildApiCacheHeaders(1800, {
         forceRefresh: refresh,
         hasLiveMatch: payload.hasLiveMatch,
+        degraded: Boolean(payload.stale || (payload.source === "demo" && payload.notice)),
       }),
     });
   } catch (err) {

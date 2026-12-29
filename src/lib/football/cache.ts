@@ -72,7 +72,7 @@ export async function getOrSetCache<T>(
   }
 
   const pending = store.inflight.get(key) as Promise<CacheResult<T>> | undefined;
-  if (pending && !shouldBypass) {
+  if (pending) {
     return pending;
   }
 
