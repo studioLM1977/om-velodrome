@@ -45,7 +45,7 @@ export default function MyOM() {
             {favorites.map(([key, p]) => (
               <div key={key} className="mt-4 flex items-center justify-between gap-2">
                 <Link className="flex items-center gap-3 text-sm font-semibold" href={`/effectif/${p.id}`}>
-                  <PlayerAvatar name={p.name} number={p.number} photo={p.photo} size={44} />{p.name}
+                  <PlayerAvatar name={p.name} number={p.number} photo={p.photo} size={44} /><span>{p.name}</span>
                 </Link>
                 <button aria-label={`Retirer ${p.name}`} className="p-3 text-[var(--gold)]" onClick={() => {
                   const updated = { ...prefs.favorites };

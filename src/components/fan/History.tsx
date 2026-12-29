@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Star } from "lucide-react";
 
 const moments = [
-  ["1972","Le premier doublé","OM 2 – 1 Bastia","4 juin · Colombes","Josip Skoblar et Didier Couécou marquent en finale de Coupe de France. Champion de France la même saison, Marseille signe son premier doublé."],
+  ["1972","Le premier doublé","OM 2 – 1 Bastia","4 juin · Parc des Princes, Paris","Josip Skoblar et Didier Couécou marquent en finale de Coupe de France. Champion de France la même saison, Marseille signe son premier doublé."],
   ["1993","À jamais les premiers","OM 1 – 0 AC Milan","26 mai · Munich","À la 43ᵉ minute, Basile Boli reprend de la tête un corner d’Abedi Pelé. Fabien Barthez garde sa cage inviolée. Didier Deschamps soulève la première Ligue des champions remportée par un club français."],
   ["2010","Le retour au sommet","OM 3 – 1 Rennes","5 mai · Vélodrome","Gabriel Heinze, Mamadou Niang et Lucho González inscrivent les trois buts du sacre. Après la Coupe de la Ligue, Didier Deschamps ramène le titre de champion à Marseille, cette fois comme entraîneur."],
   ["2018","La remontée face à Leipzig","OM 5 – 2 Leipzig","12 avril · Vélodrome","Battu 1–0 à l’aller, l’OM concède un but dès la deuxième minute. Dimitri Payet signe le quatrième but de l’extérieur du pied et Hiroki Sakai clôt la soirée. Marseille rejoint les demi-finales de Ligue Europa."],
