@@ -1,4 +1,4 @@
-const CACHE_VERSION = "om-velodrome-v5";
+const CACHE_VERSION = "om-velodrome-v6";
 const SHELL_ASSETS = [
   "/",
   "/matchs",
@@ -59,6 +59,8 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/api/om/") &&
     CACHEABLE_API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
 
+  const cacheKey = new URL(url);
+  if (isCacheableApi) cacheKey.searchParams.delete("refresh");
   const isNavigation = request.mode === "navigate";
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
@@ -73,12 +75,17 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (response && response.ok && response.type === "basic") {
           const clone = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(request, clone));
+          caches.open(CACHE_VERSION).then((cache) => cache.put(cacheKey.href, clone));
         }
         return response;
       })
       .catch(async () => {
-        const cached = await caches.match(request);
+        const cached = await caches.match(cacheKey.href);
+        if (cached && isCacheableApi) {
+          const data = await cached.json();
+          return Response.json({ ...data, stale: true, notice: data.notice ||
+            "Hors connexion · Dernière synchronisation " + new Date(data.updatedAt).toLocaleString("fr-FR") });
+        }
         if (cached) return cached;
         if (isNavigation) {
           const fallback = await caches.match("/");

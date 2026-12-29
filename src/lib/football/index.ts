@@ -1,10 +1,12 @@
+import { clubFacts } from "./club-facts";
+import { officialTables, combineTables, verifiedAt } from "./om-standings";
+import squadSnapshot from "./squad-2026.json";
 import { mergeSchedule, schedule } from "./om-calendar";
 import { buildHeroMatchContext } from "./analytics";
 import {
   buildOverviewFromApi,
   buildPlayerDetailFromApi,
   buildStatsFromApi,
-  fetchApiClubInfo,
   fetchApiCompetitions,
   fetchApiMatchDetail,
   fetchApiMatches,
@@ -14,7 +16,6 @@ import {
   type PlanSeasonRange,
 } from "./api-football";
 import {
-  buildClubInfoFromFd,
   buildOverviewFromFd,
   buildPlayerDetailFromFd,
   buildStatsFromFd,
@@ -27,7 +28,7 @@ import {
 import {
   enrichPlayerWithOmOfficialBio,
   enrichSquadWithOmOfficial,
-  findOmOfficialCoachPhoto,
+  loadDirectory,
 } from "./om-official";
 import {
   TTL_LIVE_MS,
@@ -277,10 +278,10 @@ export async function getMatchesEnvelope(
   const fromArchive = official.stale && !!official.games.length;
   const competitions = [...new Map(data.map(m => [m.competition.key, m.competition])).values()];
   return { ...base, data, season, competitions,
-    availableSeasons: [...new Set([season, ...base.availableSeasons])].sort((a,b) => b-a),
+    availableSeasons: usable ? [...new Set([season, ...base.availableSeasons])].sort((a,b) => b-a) : [season],
     source: usable ? base.source : "om-official", hasLiveMatch: data.some(m => m.status.isLive),
     updatedAt: usable ? base.updatedAt : official.updatedAt,
-    stale: (usable && base.stale) || (!usable && fromArchive),
+    stale: (usable && base.stale) || fromArchive,
     notice: fromArchive ? "Calendrier OM.fr du " + new Date(official.updatedAt).toLocaleDateString("fr-FR") + " · Actualisation en attente."
       : usable ? base.notice : undefined,
   };
@@ -494,7 +495,31 @@ async function providerDetail(
   }
 }
 
+const explicitDemo = () => process.env.FOOTBALL_PROVIDER?.trim().toLowerCase() === "demo";
+
+function datedNotice(label: string, time: number) {
+  return label + " du " + new Date(time).toLocaleDateString("fr-FR", {timeZone: "Europe/Paris"}) + " · Actualisation en attente.";
+}
+
 export async function getStandingsEnvelope(
+  season = getCurrentFootballSeason(), forceRefresh = false, calendar?: DataEnvelope<MatchSummary[]>,
+): Promise<DataEnvelope<StandingsBundle>> {
+  if (explicitDemo()) return providerStandings(season, forceRefresh);
+  const [base, official, games] = await Promise.all([
+    providerStandings(season, forceRefresh), officialTables(season, forceRefresh),
+    calendar ?? getMatchesEnvelope(season, forceRefresh),
+  ]);
+  const usable = base.source !== "demo" && base.season === season;
+  const data = combineTables(usable ? base.data : { ligue1: null, europe: null, coupeDeFrance: null },
+    games.data, official.value, !!official.stale);
+  const hasTables = official.value.length > 0;
+  return { ...games, data, source: hasTables ? "om-official" : games.source,
+    updatedAt: hasTables ? new Date(official.updatedAt).toISOString() : usable ? base.updatedAt : games.updatedAt,
+    stale: (hasTables ? official.stale : base.stale) || games.stale,
+    notice: hasTables && official.stale ? datedNotice("Classements OM.fr", official.updatedAt) : games.notice };
+}
+
+async function providerStandings(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
 ): Promise<DataEnvelope<StandingsBundle>> {
@@ -598,122 +623,40 @@ export async function getStandingsEnvelope(
 }
 
 export async function getSquadEnvelope(
-  season: number = getCurrentFootballSeason(),
-  forceRefresh = false,
+  season = getCurrentFootballSeason(), forceRefresh = false,
 ): Promise<DataEnvelope<PlayerSummary[]>> {
-  const ctx = await resolveContext(season, forceRefresh);
-  const targetSeason = ctx.effectiveSeason;
+  const current = season === getCurrentFootballSeason();
+  const [ctx, directory] = await Promise.all([
+    resolveContext(season, forceRefresh), current && !explicitDemo() ? loadDirectory(forceRefresh) : null,
+  ]);
+  if (explicitDemo()) return makeEnvelope(getDemoSquad(season), Date.now(), ctx, season, false);
 
-  if (ctx.source === "demo") {
-    const cached = await getOrSetCache(
-      `demo:squad:${targetSeason}`,
-      async () => getDemoSquad(targetSeason),
-      { ttlMs: TTL_SQUAD_MS, forceRefresh },
-    );
-    return makeEnvelope(cached.value, cached.updatedAt, ctx, targetSeason, false);
-  }
+  const raw = ctx.fdTeamRaw;
+  const provider = ctx.source === "football-data" && raw
+    ? () => fetchFdSquad(season, raw, raw.runningCompetitions ?? [], forceRefresh)
+    : ctx.source === "api-football" && ctx.effectiveSeason === season ? () => fetchApiSquad(season) : null;
+  const cached = provider ? await getOrSetCache(ctx.source + ":squad:" + season, provider,
+    { ttlMs: TTL_SQUAD_MS, forceRefresh }).catch(() => null) : null;
+  const meta = ctx.source === "demo" ? { ...ctx, source: "om-official" as const, notice: undefined,
+    availableSeasons: [getCurrentFootballSeason()], competitions: [] } : ctx;
 
-  if (ctx.source === "football-data" && ctx.fdTeamRaw) {
-    try {
-      const teamRaw = ctx.fdTeamRaw;
-      const cached = await getOrSetCache(
-        `fd:squad:${targetSeason}`,
-        () =>
-          fetchFdSquad(
-            targetSeason,
-            teamRaw,
-            teamRaw.runningCompetitions ?? [],
-            forceRefresh,
-          ),
-        { ttlMs: TTL_SQUAD_MS, forceRefresh },
-      );
-      const enriched = await enrichSquadWithOmOfficial(cached.value, {
-        forceRefresh,
-        includeAdditionalPlayers: targetSeason === getCurrentFootballSeason(),
-        includeStats: targetSeason === getCurrentFootballSeason(),
-      });
-      return makeEnvelope(
-        enriched,
-        cached.updatedAt,
-        ctx,
-        targetSeason,
-        false,
-        cached.stale,
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Erreur football-data.org";
-      return makeEnvelope(
-        getDemoSquad(targetSeason),
-        Date.now(),
-        { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
-        targetSeason,
-        false,
-      );
-    }
-  }
-
-  try {
-    const cached = await getOrSetCache(
-      `api:squad:${targetSeason}`,
-      () => fetchApiSquad(targetSeason),
-      { ttlMs: TTL_SQUAD_MS, forceRefresh },
-    );
-    const enriched = await enrichSquadWithOmOfficial(cached.value, {
-      forceRefresh,
-      includeAdditionalPlayers: targetSeason === getCurrentFootballSeason(),
+  if (directory) {
+    const data = await enrichSquadWithOmOfficial(cached?.value ?? [], {
+      directory: directory.value, forceRefresh, includeAdditionalPlayers: true, includeStats: true,
     });
-    return makeEnvelope(
-      enriched,
-      cached.updatedAt,
-      ctx,
-      targetSeason,
-      false,
-      cached.stale,
-    );
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Erreur API-Football";
-    const parsedRange = await recordRangeIfPresent(msg);
-    if (parsedRange) {
-      const clamped = clampSeasonToRange(targetSeason, parsedRange);
-      if (clamped.effectiveSeason !== targetSeason) {
-        try {
-          const retryCtx = await resolveContext(clamped.effectiveSeason, false);
-          const retryRes = await getOrSetCache(
-            `api:squad:${clamped.effectiveSeason}`,
-            () => fetchApiSquad(clamped.effectiveSeason),
-            { ttlMs: TTL_SQUAD_MS, forceRefresh: false },
-          );
-          const enriched = await enrichSquadWithOmOfficial(retryRes.value, {
-            forceRefresh: false,
-            includeAdditionalPlayers:
-              clamped.effectiveSeason === getCurrentFootballSeason(),
-          });
-          return makeEnvelope(
-            enriched,
-            retryRes.updatedAt,
-            {
-              ...retryCtx,
-              availableSeasons: clamped.planSeasons ?? retryCtx.availableSeasons,
-              notice: clamped.planNotice ?? retryCtx.notice,
-            },
-            clamped.effectiveSeason,
-            false,
-            retryRes.stale,
-          );
-        } catch {
-          // Fall through to demo fallback
-        }
-      }
-    }
-
-    return makeEnvelope(
-      getDemoSquad(targetSeason),
-      Date.now(),
-      { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
-      targetSeason,
-      false,
-    );
+    return makeEnvelope(data, directory.updatedAt, { ...meta, source: "om-official",
+      notice: directory.stale ? datedNotice("Effectif OM.fr", directory.updatedAt) : undefined },
+      season, false, directory.stale);
   }
+
+  if (season === 2026) {
+    return makeEnvelope(squadSnapshot as PlayerSummary[], verifiedAt, { ...meta, source: "om-official",
+      notice: datedNotice("Effectif OM.fr", verifiedAt) }, season, false, true);
+  }
+  if (!cached) throw new Error("Effectif indisponible pour cette saison.");
+  return makeEnvelope(cached.value, cached.updatedAt, { ...meta,
+    notice: !current && ctx.source === "football-data" ? "Archives partielles · Seuls les joueurs présents dans les statistiques sont disponibles." : undefined },
+    season, false, cached.stale);
 }
 
 export async function getPlayerDetailEnvelope(
@@ -729,7 +672,7 @@ export async function getPlayerDetailEnvelope(
     };
   }
   const detail =
-    squadEnv.source === "football-data"
+    squadEnv.source !== "api-football"
       ? buildPlayerDetailFromFd(playerId, squadEnv.data)
       : buildPlayerDetailFromApi(playerId, squadEnv.data);
 
@@ -740,6 +683,7 @@ export async function getPlayerDetailEnvelope(
     };
   }
 
+  if (season !== getCurrentFootballSeason()) return { ...squadEnv, data: detail };
   const enrichedPlayer = await enrichPlayerWithOmOfficialBio(
     detail.player,
     forceRefresh,
@@ -781,22 +725,17 @@ export async function getOverviewEnvelope(
     );
   }
 
-  if (matchesEnv.source === "om-official") {
-    const data = buildOverviewFromFd(matchesEnv.data, { ligue1: null, europe: null, coupeDeFrance: null }, []);
-    return { ...matchesEnv, data };
-  }
-
   const [standingsEnv, squadEnv] = await Promise.all([
-    getStandingsEnvelope(effectiveSeason, forceRefresh),
+    getStandingsEnvelope(effectiveSeason, forceRefresh, matchesEnv),
     getSquadEnvelope(effectiveSeason, forceRefresh),
   ]);
 
   // Do not mix simulated rankings or players into a real match centre.
-  const rankingsAvailable = standingsEnv.source === matchesEnv.source && standingsEnv.season === effectiveSeason;
-  const squadAvailable = squadEnv.source === matchesEnv.source && squadEnv.season === effectiveSeason;
+  const rankingsAvailable = standingsEnv.source !== "demo" && standingsEnv.season === effectiveSeason;
+  const squadAvailable = squadEnv.source !== "demo" && squadEnv.season === effectiveSeason;
   const standings = rankingsAvailable ? standingsEnv.data : { ligue1: null, europe: null, coupeDeFrance: null };
   const squad = squadAvailable ? squadEnv.data : [];
-  const buildOverview = matchesEnv.source === "football-data" ? buildOverviewFromFd : buildOverviewFromApi;
+  const buildOverview = matchesEnv.source !== "api-football" ? buildOverviewFromFd : buildOverviewFromApi;
   const rawLive = buildOverview(matchesEnv.data, standings, squad);
   const data = {
     ...rawLive,
@@ -816,7 +755,7 @@ export async function getOverviewEnvelope(
     },
     effectiveSeason,
     matchesEnv.hasLiveMatch,
-    matchesEnv.stale,
+    matchesEnv.stale || standingsEnv.stale || squadEnv.stale,
   );
 }
 
@@ -833,8 +772,8 @@ export async function getStatsEnvelope(
     };
   }
   const squadEnv = await getSquadEnvelope(effectiveSeason, forceRefresh);
-  const sameSource = squadEnv.source === matchesEnv.source && squadEnv.season === effectiveSeason;
-  const squad = sameSource ? squadEnv.data : [];
+  const sameSource = squadEnv.source !== "demo" && squadEnv.season === effectiveSeason;
+  const squad = sameSource ? squadEnv.data.filter(p => !p.statisticsUnavailable) : [];
   return {
     ...matchesEnv,
     notice: sameSource ? matchesEnv.notice : "Statistiques individuelles temporairement indisponibles.",
@@ -848,58 +787,31 @@ export async function getClubInfoEnvelope(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
 ): Promise<DataEnvelope<ClubInfo>> {
-  const ctx = await resolveContext(season, forceRefresh);
-  const standingsEnv = await getStandingsEnvelope(ctx.effectiveSeason, forceRefresh);
-  const effectiveSeason = standingsEnv.season;
-
-  if (standingsEnv.source === "demo") {
-    return {
-      ...standingsEnv,
-      data: getDemoClubInfo(effectiveSeason),
-    };
-  }
-
-  if (standingsEnv.source === "football-data" && ctx.fdTeamRaw) {
-    const clubInfo = buildClubInfoFromFd(effectiveSeason, ctx.fdTeamRaw, standingsEnv.data);
-    const coachPhoto = await findOmOfficialCoachPhoto(clubInfo.coach.name, forceRefresh);
-    return makeEnvelope(
-      coachPhoto
-        ? { ...clubInfo, coach: { ...clubInfo.coach, photo: coachPhoto } }
-        : clubInfo,
-      new Date(standingsEnv.updatedAt).getTime(),
-      {
-        source: "football-data",
-        competitions: standingsEnv.competitions,
-        availableSeasons: standingsEnv.availableSeasons,
-        notice: standingsEnv.notice,
+  const [standings, directory] = await Promise.all([
+    getStandingsEnvelope(season, forceRefresh),
+    season === getCurrentFootballSeason() && !explicitDemo() ? loadDirectory(forceRefresh) : null,
+  ]);
+  if (standings.source === "demo") return { ...standings, data: getDemoClubInfo(season) };
+  const {ligue1, europe, coupeDeFrance} = standings.data;
+  const om = ligue1?.split.all.find(row => row.team.isOm);
+  const rank = europe?.table.find(row => row.team.isOm)?.rank;
+  const coach = directory?.value.staff.find(p => p.positionLabel === "Entraîneur");
+  const fallback = !coach && season === 2026;
+  return { ...standings,
+    stale: standings.stale || fallback || directory?.stale,
+    notice: standings.notice ?? (fallback ? datedNotice("Encadrement OM.fr", verifiedAt) : undefined),
+    data: {
+      ...clubFacts,
+      team: om?.team ?? { id: 516, name: "Olympique de Marseille", shortName: "OM", isOm: true, primaryColor: "#009FE3" },
+      coach: { name: coach?.name ?? (fallback ? "Bruno Genesio" : "Non renseigné"),
+        nationality: "", since: "", photo: coach?.photo },
+      seasonSnapshot: {
+        rankLigue1: om?.rank ?? null,
+        europeStatus: rank ? rank + (rank === 1 ? "er" : "e") + " · " + europe?.competition.name : null,
+        cupStatus: coupeDeFrance?.omPath.at(-1)?.round ?? null,
       },
-      effectiveSeason,
-      false,
-      standingsEnv.stale,
-    );
-  }
-
-  const club = await getOrSetCache(
-    `api:club:${effectiveSeason}`,
-    () => fetchApiClubInfo(effectiveSeason, standingsEnv.data),
-    { ttlMs: TTL_SQUAD_MS, forceRefresh },
-  );
-  const coachPhoto = await findOmOfficialCoachPhoto(club.value.coach.name, forceRefresh);
-  return makeEnvelope(
-    coachPhoto
-      ? { ...club.value, coach: { ...club.value.coach, photo: coachPhoto } }
-      : club.value,
-    club.updatedAt,
-    {
-      source: "api-football",
-      competitions: standingsEnv.competitions,
-      availableSeasons: standingsEnv.availableSeasons,
-      notice: standingsEnv.notice,
     },
-    effectiveSeason,
-    false,
-    club.stale,
-  );
+  };
 }
 
 function searchText(value: string) {
@@ -929,7 +841,7 @@ export async function searchAll(
     (p) => searchText(p.title).includes(q) || searchText(p.subtitle).includes(q),
   );
 
-  const playerHits: SearchResultItem[] = (squadEnv.source === matchesEnv.source ? squadEnv.data : [])
+  const playerHits: SearchResultItem[] = (squadEnv.source !== "demo" ? squadEnv.data : [])
     .filter(
       (p) =>
         searchText(p.name).includes(q) ||
@@ -942,7 +854,7 @@ export async function searchAll(
       id: `pl-${p.id}`,
       type: "player",
       title: p.number > 0 ? `${p.name} (#${p.number})` : p.name,
-      subtitle: `${p.positionLabel} · ${p.totals.goals} buts, ${p.totals.assists} passes`,
+      subtitle: p.statisticsUnavailable ? p.positionLabel : `${p.positionLabel} · ${p.totals.goals} buts, ${p.totals.assists} passes`,
       href: `/effectif/${p.id}`,
       badge: p.positionLabel,
     }));

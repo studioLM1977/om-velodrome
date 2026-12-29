@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
     const refresh = req.nextUrl.searchParams.get("refresh") === "1";
     const env = await getStatsEnvelope(season, refresh);
     return NextResponse.json(env, {
-      headers: buildApiCacheHeaders(21600, {
+      headers: buildApiCacheHeaders(900, {
         forceRefresh: refresh,
         degraded: Boolean(env.stale || (env.source === "demo" && env.notice)),
       }),

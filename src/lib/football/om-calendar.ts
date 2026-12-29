@@ -1,3 +1,5 @@
+import { readClubField } from "./om-feed";
+import { clubId, clubName } from "./teams";
 import { computeOmOutcome } from "./analytics";
 import { getOrSetCache } from "./cache";
 import { normalizeApiStatus } from "./dates";
@@ -15,30 +17,9 @@ interface Entry {
   attributes?: { is_live?: boolean; isLive?: boolean; team_1_scorer?: string; team_2_scorer?: string };
 }
 
-// React may split a record across multiple flight chunks. Decode the strings as JSON only.
 export function readMen(html: string): Entry[] {
-  const chunks: string[] = [];
-  for (const match of html.matchAll(/self\.__next_f\.push\((\[1,[\s\S]*?\])\)<\/script>/g)) {
-    try { chunks.push(JSON.parse(match[1]!)[1]); } catch { /* unrelated script */ }
-  }
-  const text = chunks.join("");
-  const start = text.indexOf('"allMatches":');
-  if (start < 0) return [];
-  const first = text.indexOf("{", start);
-  let depth = 0, quoted = false;
-  for (let i = first; i >= 0 && i < text.length; i++) {
-    if (quoted && text[i] === "\\") { i++; continue; }
-    if (text[i] === '"') quoted = !quoted;
-    if (quoted) continue;
-    if (text[i] === "{") depth++;
-    if (text[i] === "}" && --depth === 0) {
-      try {
-        const { men } = JSON.parse(text.slice(first, i + 1));
-        return Array.isArray(men) ? men : [];
-      } catch { return []; }
-    }
-  }
-  return [];
+  const data = readClubField(html, '"allMatches":') as { men?: Entry[] } | null;
+  return Array.isArray(data?.men) ? data.men : [];
 }
 
 function competition(row: Entry): CompetitionMeta | null {
@@ -53,9 +34,7 @@ function competition(row: Entry): CompetitionMeta | null {
 
 function team(club: Club): TeamRef {
   const isOm = club.shortName === "OM" || club.name === "Marseille";
-  let hash = 0;
-  for (const char of club.name) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
-  return { id: isOm ? 516 : hash + 100000, isOm, name: isOm ? "Olympique de Marseille" : club.name,
+  return { id: clubId(club.name), isOm, name: isOm ? "Olympique de Marseille" : club.name,
     shortName: isOm ? "OM" : (club.shortName || club.name), primaryColor: isOm ? "#009FE3" : "#334155",
     logo: club.logo?.startsWith("https://") ? club.logo : null };
 }
@@ -117,9 +96,13 @@ export async function schedule(season: number, forceRefresh: boolean) {
 }
 
 export function mergeSchedule(provider: MatchSummary[], official: MatchSummary[], stale = false) {
-  const result = [...provider];
+  if (!official.length) return [...provider];
+  const result: MatchSummary[] = [];
+  const used = new Set<number>();
+  const opponent = (m: MatchSummary) => clubId((m.isHome ? m.awayTeam : m.homeTeam).name);
   for (const game of official) {
-    const idx = provider.findIndex(p => p.season === game.season && p.isHome === game.isHome &&
+    const idx = provider.findIndex(p => !used.has(p.id) && p.season === game.season &&
+      p.isHome === game.isHome && opponent(p) === opponent(game) &&
       p.competition.key === game.competition.key && (game.competition.key === "ligue1" && game.roundNumber && p.roundNumber
         ? p.roundNumber === game.roundNumber
         : Math.abs(Date.parse(p.dateUtc) - Date.parse(game.dateUtc)) < 36 * 3600000));
@@ -130,16 +113,29 @@ export function mergeSchedule(provider: MatchSummary[], official: MatchSummary[]
       result.push(game);
       continue;
     }
+    used.add(base.id);
     // Preserve provider IDs, the live clock, postponements and half-time/penalty scores.
     const retain = base.status.isLive || ["POSTPONED","CANCELLED","FINISHED"].includes(base.status.code) || stale;
     const scorers = game.scorers?.map(s => ({ ...s, teamId: s.teamId === game.homeTeam.id ? base.homeTeam.id : base.awayTeam.id }));
     const sameDate = Date.parse(base.dateUtc) === Date.parse(game.dateUtc);
-    result[idx] = { ...base, venue: game.venue,
+    const mergeTeam = (providerTeam: TeamRef, officialTeam: TeamRef) => ({
+      ...providerTeam, shortName: officialTeam.shortName, logo: officialTeam.logo || providerTeam.logo,
+      name: officialTeam.isOm ? officialTeam.name : clubName(officialTeam.name),
+    });
+    result.push({ ...base, venue: !stale || sameDate ? game.venue : base.venue,
+      homeTeam: mergeTeam(base.homeTeam, game.homeTeam), awayTeam: mergeTeam(base.awayTeam, game.awayTeam),
       dateUtc: retain ? base.dateUtc : game.dateUtc,
-      status: retain ? base.status : game.status, score: retain ? base.score : game.score,
+      status: retain && !(base.status.code === "UPCOMING" && base.dateUtc.includes("T00:00:00.") && game.status.shortApiCode === "TBD") ? base.status : game.status, score: retain ? base.score : game.score,
       omOutcome: retain ? base.omOutcome : game.omOutcome,
       scorers: base.scorers?.length ? base.scorers : scorers,
-      channels: !retain || sameDate ? game.channels : [] };
+      channels: !retain || sameDate ? game.channels : [] });
+  }
+  for (const extra of provider) {
+    if (used.has(extra.id)) continue;
+    const conflict = official.some(game => game.season === extra.season && game.competition.key === extra.competition.key &&
+      ((game.competition.key === "ligue1" && game.roundNumber && game.roundNumber === extra.roundNumber)
+      || Math.abs(Date.parse(game.dateUtc) - Date.parse(extra.dateUtc)) < 36 * 3600000));
+    if (!conflict) result.push(extra);
   }
   return result.sort((a,b) => Date.parse(a.dateUtc)-Date.parse(b.dateUtc));
 }

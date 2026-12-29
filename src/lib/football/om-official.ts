@@ -1,3 +1,4 @@
+import { readClubField } from "./om-feed";
 import { TTL_SQUAD_MS, getOrSetCache } from "./cache";
 import type {
   CompetitionKey,
@@ -17,6 +18,7 @@ type NextFetchInit = RequestInit & { next?: { revalidate?: number } };
 
 export interface OmOfficialPerson {
   name: string;
+  lastName?: string;
   slug: string;
   number: number | null;
   photo: string;
@@ -46,6 +48,7 @@ export interface OmOfficialPlayerProfile {
 }
 
 export interface EnrichSquadOptions {
+  directory?: OmOfficialDirectory;
   forceRefresh?: boolean;
   includeAdditionalPlayers?: boolean;
   includeStats?: boolean;
@@ -692,45 +695,59 @@ export function matchOmOfficialPerson(
   return null;
 }
 
-async function fetchOmOfficialDirectory(
-  forceRefresh = false,
-): Promise<OmOfficialDirectory> {
+interface ClubPerson {
+  teamKey: string;
+  positionKey: string;
+  position: string;
+  name: string;
+  lastName: string;
+  slug: string;
+  number?: number;
+  cardImage?: {asset?: {url?: string}};
+}
+
+export function readDirectory(html: string): OmOfficialDirectory {
+  const people = readClubField(html, '"players":[') as ClubPerson[] | null;
+  const positions: Record<string, PlayerPositionGroup> = {
+    goalkeeper: "Goalkeeper", defender: "Defender", midfielder: "Midfielder", attacker: "Attacker",
+  };
+  const directory: OmOfficialDirectory = { players: [], staff: [] };
+  const seen = new Set<string>();
+  for (const p of people ?? []) {
+    if (p.teamKey !== "men" || !p.slug || !p.name || seen.has(p.slug)) continue;
+    const position = positions[p.positionKey];
+    if (!position && p.positionKey !== "staff") continue;
+    seen.add(p.slug);
+    const photo = p.cardImage?.asset?.url;
+    (position ? directory.players : directory.staff).push({
+      name: p.name, slug: p.slug, lastName: p.lastName, number: p.number ?? null,
+      role: position ? "player" : "staff", position: position ?? null, positionLabel: p.position,
+      photo: photo?.startsWith("https://cdn.sanity.io/") ? buildSanityPortraitUrl(photo) : "",
+    });
+  }
+  return directory.players.length ? directory : parseOmOfficialSquadHtml(html);
+}
+
+export async function loadDirectory(forceRefresh = false) {
   try {
-    const init: NextFetchInit = {
-      signal: AbortSignal.timeout(OM_OFFICIAL_SQUAD_TIMEOUT_MS),
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (compatible; OM-Velodrome-PWA/1.0; +https://om-velodrome.vercel.app)",
-        accept: "text/html,application/xhtml+xml",
-      },
-      ...(forceRefresh
-        ? { cache: "no-store" as const }
-        : { next: { revalidate: 21600 } }),
-    };
-    const res = await fetch(OM_OFFICIAL_BASE_URL, init);
-    if (!res.ok) {
-      return { players: [], staff: [] };
-    }
-    const html = await res.text();
-    return parseOmOfficialSquadHtml(html);
+    return await getOrSetCache(OM_OFFICIAL_CACHE_KEY, async () => {
+      const res = await fetch(OM_OFFICIAL_BASE_URL, {
+        cache: "no-store", signal: AbortSignal.timeout(OM_OFFICIAL_SQUAD_TIMEOUT_MS),
+        headers: { accept: "text/html,application/xhtml+xml" },
+      });
+      if (!res.ok) throw new Error("Effectif indisponible");
+      const data = readDirectory(await res.text());
+      if (data.players.length < 11 || new Set(data.players.map(p => p.position)).size < 4)
+        throw new Error("Effectif incomplet");
+      return data;
+    }, { ttlMs: TTL_SQUAD_MS, forceRefresh });
   } catch {
-    return { players: [], staff: [] };
+    return null;
   }
 }
 
-export async function getOmOfficialDirectory(
-  forceRefresh = false,
-): Promise<OmOfficialDirectory> {
-  try {
-    const cached = await getOrSetCache(
-      OM_OFFICIAL_CACHE_KEY,
-      () => fetchOmOfficialDirectory(forceRefresh),
-      { ttlMs: TTL_SQUAD_MS, forceRefresh },
-    );
-    return cached.value;
-  } catch {
-    return { players: [], staff: [] };
-  }
+export async function getOmOfficialDirectory(forceRefresh = false): Promise<OmOfficialDirectory> {
+  return (await loadDirectory(forceRefresh))?.value ?? { players: [], staff: [] };
 }
 
 async function fetchOmOfficialPlayerProfile(
@@ -747,7 +764,7 @@ async function fetchOmOfficialPlayerProfile(
       },
       ...(forceRefresh
         ? { cache: "no-store" as const }
-        : { next: { revalidate: 21600 } }),
+        : { next: { revalidate: 900 } }),
     };
     const res = await fetch(buildOmPlayerUrl(slug), init);
     if (!res.ok) return { bio: null, totals: null, byCompetition: [] };
@@ -813,6 +830,7 @@ function mergeProfileIntoPlayer(
     weight: player.weight || bio?.weight || null,
     preferredFoot: player.preferredFoot || bio?.preferredFoot || null,
     placeOfBirth: player.placeOfBirth || bio?.placeOfBirth || null,
+    statisticsUnavailable: !nextTotals.appearances && !nextByComp.length,
     totals: nextTotals,
     byCompetition: nextByComp,
   };
@@ -822,43 +840,38 @@ export async function enrichSquadWithOmOfficial(
   players: PlayerSummary[],
   options: EnrichSquadOptions = {},
 ): Promise<PlayerSummary[]> {
-  if (players.length === 0) return players;
+  if (!players.length && !options.includeAdditionalPlayers) return players;
 
   const {
     forceRefresh = false,
     includeAdditionalPlayers = false,
     includeStats = false,
   } = options;
-  const directory = await getOmOfficialDirectory(forceRefresh);
-  if (directory.players.length === 0) return players;
+  const directory = options.directory ?? await getOmOfficialDirectory(forceRefresh);
+  if (!directory.players.length) return players;
 
   const matchedSlugs = new Set<string>();
-
-  const enriched = players.map((player) => {
-    const match = matchOmOfficialPerson(player.name, directory.players);
-    if (!match) return player;
-
+  const combined: PlayerSummary[] = [];
+  for (const player of players) {
+    const match = directory.players.find(p => p.slug === player.omSlug)
+      ?? matchOmOfficialPerson(player.name, directory.players);
+    if (!match || matchedSlugs.has(match.slug)) {
+      if (!includeAdditionalPlayers) combined.push(player);
+      continue;
+    }
     matchedSlugs.add(match.slug);
-    const shouldOverridePosition = Boolean(
-      match.position && match.position !== player.position,
-    );
-
-    return {
+    combined.push({
       ...player,
-      photo: player.photo || match.photo,
-      number: player.number > 0 ? player.number : (match.number ?? player.number),
-      position: shouldOverridePosition
-        ? (match.position ?? player.position)
-        : player.position,
-      positionLabel: shouldOverridePosition
-        ? (match.positionLabel ?? player.positionLabel)
-        : player.positionLabel,
+      name: match.name,
+      shortName: match.lastName || match.name.split(" ").at(-1) || player.shortName,
+      photo: match.photo || player.photo,
+      number: match.number ?? 0,
+      position: match.position ?? player.position,
+      positionLabel: match.positionLabel ?? player.positionLabel,
       omSlug: match.slug,
       omUrl: buildOmPlayerUrl(match.slug),
-    };
-  });
-
-  const combined: PlayerSummary[] = [...enriched];
+    });
+  }
 
   if (includeAdditionalPlayers) {
     const missing = directory.players.filter((p) => !matchedSlugs.has(p.slug));
@@ -867,7 +880,8 @@ export async function enrichSquadWithOmOfficial(
       combined.push({
         id: deterministicOmPlayerId(p.slug),
         name: p.name,
-        shortName: parts[parts.length - 1] || p.name,
+        shortName: p.lastName || parts[parts.length - 1] || p.name,
+        statisticsUnavailable: true,
         number: p.number ?? 0,
         position: p.position ?? "Midfielder",
         positionLabel: p.positionLabel ?? "Milieu",

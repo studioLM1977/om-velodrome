@@ -62,11 +62,13 @@ export function useFootballData<T>(path: string) {
 
   const live = current?.envelope?.hasLiveMatch;
   useEffect(() => {
-    if (!live) return;
+    let lastCheck = Date.now();
     const update = () => {
-      if (navigator.onLine && !document.hidden) void loadData();
+      if (!navigator.onLine || document.hidden || Date.now() - lastCheck < 55_000) return;
+      lastCheck = Date.now();
+      void loadData();
     };
-    const timer = window.setInterval(update, 60_000);
+    const timer = window.setInterval(update, live ? 60_000 : 300_000);
     document.addEventListener("visibilitychange", update);
     return () => {
       window.clearInterval(timer);

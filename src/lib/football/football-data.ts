@@ -418,7 +418,7 @@ function mapFdStageLabel(stage?: string | null, matchday?: number | null): strin
   }
 }
 
-function mapStandingZone(key: CompetitionKey, rank: number): StandingZone {
+export function mapStandingZone(key: CompetitionKey, rank: number): StandingZone {
   if (key === "europe") {
     if (rank <= 8) return "direct_r16";
     if (rank <= 24) return "knockout_playoff";
@@ -493,7 +493,7 @@ export async function fetchFdTeam(forceRefresh = false): Promise<{
   const raw = await fdFetch<FdTeamResponse>(
     `teams/${OM_FOOTBALL_DATA_TEAM_ID}`,
     undefined,
-    { revalidateSeconds: 21600, forceRefresh },
+    { revalidateSeconds: 900, forceRefresh },
   );
   const comps: CompetitionMeta[] = [];
   for (const c of raw.runningCompetitions ?? []) {
@@ -619,11 +619,11 @@ export async function fetchFdStandings(
     const fl1 = await fdFetch<FdStandingsResponse>(
       "competitions/FL1/standings",
       { season },
-      { revalidateSeconds: 3600, forceRefresh },
+      { revalidateSeconds: 300, forceRefresh },
     );
     const total = fl1.standings.find((s) => s.type === "TOTAL")?.table ?? [];
-    const home = fl1.standings.find((s) => s.type === "HOME")?.table ?? total;
-    const away = fl1.standings.find((s) => s.type === "AWAY")?.table ?? total;
+    const home = fl1.standings.find((s) => s.type === "HOME")?.table ?? [];
+    const away = fl1.standings.find((s) => s.type === "AWAY")?.table ?? [];
 
     result.ligue1 = {
       competition: toCompetitionMeta(fl1.competition),
@@ -647,7 +647,7 @@ export async function fetchFdStandings(
       const cl = await fdFetch<FdStandingsResponse>(
         "competitions/CL/standings",
         { season },
-        { revalidateSeconds: 3600, forceRefresh },
+        { revalidateSeconds: 300, forceRefresh },
       );
       const tableRows =
         cl.standings.find((s) => s.type === "TOTAL")?.table ??
@@ -682,7 +682,7 @@ export async function fetchFdSquad(
 ): Promise<PlayerSummary[]> {
   const byId = new Map<number, PlayerSummary>();
 
-  for (const p of teamRaw.squad ?? []) {
+  for (const p of season === getCurrentFootballSeason() ? teamRaw.squad ?? [] : []) {
     const pos = mapFdPosition(p.position);
     const parts = p.name.split(" ");
     byId.set(p.id, {
@@ -724,7 +724,7 @@ export async function fetchFdSquad(
       const scorers = await fdFetch<FdScorersResponse>(
         `competitions/${code}/scorers`,
         { season, limit: 100 },
-        { revalidateSeconds: 21600, forceRefresh },
+        { revalidateSeconds: 900, forceRefresh },
       );
       const compMeta = toCompetitionMeta(scorers.competition);
       for (const s of scorers.scorers ?? []) {

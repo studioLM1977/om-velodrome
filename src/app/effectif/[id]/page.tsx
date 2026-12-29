@@ -113,7 +113,7 @@ export default function PlayerDetailPage() {
                 className="rounded-xl border border-white/10 bg-black/20 px-1 py-2 sm:px-4 text-center"
               >
                 <p className="font-display text-xl font-bold tabular-nums text-white">
-                  {kpi.value}
+                  {player.statisticsUnavailable ? "—" : kpi.value}
                 </p>
                 <p className="text-[11px] text-slate-200">{kpi.label}</p>
               </div>

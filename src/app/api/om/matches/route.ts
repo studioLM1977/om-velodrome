@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       { ...env, data: filtered },
       {
-        headers: buildApiCacheHeaders(1800, {
+        headers: buildApiCacheHeaders(300, {
           forceRefresh: refresh,
           hasLiveMatch: env.hasLiveMatch,
           degraded: Boolean(env.stale || (env.source === "demo" && env.notice)),

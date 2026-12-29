@@ -223,7 +223,7 @@ export default function EffectifPage() {
                           ].map(([label, amount]) => (
                             <div key={label} className="flex flex-col-reverse">
                               <dt className="text-[11px] text-[var(--text-muted)]">{label}</dt>
-                              <dd className="font-bold tabular-nums">{amount}</dd>
+                              <dd className="font-bold tabular-nums">{player.statisticsUnavailable || (competition !== "all" && !player.byCompetition.some(c => c.competitionKey === competition)) ? "—" : amount}</dd>
                             </div>
                           ))}
                         </dl>

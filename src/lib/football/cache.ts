@@ -1,7 +1,7 @@
 export const TTL_LIVE_MS = 60 * 1000; // 60 s
-export const TTL_MATCHES_MS = 30 * 60 * 1000; // 30 min
-export const TTL_STANDINGS_MS = 60 * 60 * 1000; // 1 h
-export const TTL_SQUAD_MS = 6 * 60 * 60 * 1000; // 6 h
+export const TTL_MATCHES_MS = 5 * 60 * 1000; // 5 min
+export const TTL_STANDINGS_MS = 5 * 60 * 1000; // 5 min
+export const TTL_SQUAD_MS = 15 * 60 * 1000; // 15 min
 export const MANUAL_REFRESH_COOLDOWN_MS = 15 * 1000; // 15 s anti-abuse cooldown
 
 interface CacheEntry<T> {

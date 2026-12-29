@@ -64,7 +64,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [timeZone, setTimeZone] = useState<string>("Europe/Paris");
 
   useEffect(() => {
-    // Sync initial theme, timezone, and saved season asynchronously
+    // Sync initial theme and timezone asynchronously
     const id = window.setTimeout(() => {
       const isDark = document.documentElement.classList.contains("dark");
       setTheme(isDark ? "dark" : "light");
@@ -76,25 +76,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setTimeZone("Europe/Paris");
       }
 
-      try {
-        const storedSeason = window.localStorage.getItem("om-season");
-        if (storedSeason) {
-          const parsed = Number.parseInt(storedSeason, 10);
-          if (!Number.isNaN(parsed) && parsed >= 2010 && parsed <= 2040) {
-            setSeasonState(parsed);
-          }
-        }
-      } catch {
-        // ignore storage errors
-      }
+      // Archives are a temporary selection. Never reopen an old season on a fresh launch.
+      try { window.localStorage.removeItem("om-season"); } catch { /* private browsing */ }
     }, 0);
 
     // Register service worker for lightweight offline support
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => undefined);
     }
 
-    return () => window.clearTimeout(id);
+    const initialSeason = getDefaultSeason();
+    const onResume = () => {
+      if (!document.hidden && getDefaultSeason() !== initialSeason) setSeasonState(getDefaultSeason());
+    };
+    document.addEventListener("visibilitychange", onResume);
+    return () => {
+      window.clearTimeout(id);
+      document.removeEventListener("visibilitychange", onResume);
+    };
   }, []);
 
   useEffect(() => {
@@ -130,11 +129,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setSeason = useCallback((nextSeason: number) => {
     setSeasonState(nextSeason);
-    try {
-      window.localStorage.setItem("om-season", String(nextSeason));
-    } catch {
-      // ignore storage errors
-    }
   }, []);
 
   const triggerRefresh = useCallback(() => {

@@ -116,7 +116,7 @@ export default function ClubPage() {
             {club.coach.name}
           </p>
           <p className="mt-2 text-xs text-[var(--text-muted)]">
-            {club.coach.nationality} · En poste depuis {club.coach.since}
+            {[club.coach.nationality, club.coach.since && "En poste depuis " + club.coach.since].filter(Boolean).join(" · ")}
           </p>
         </Card>
 

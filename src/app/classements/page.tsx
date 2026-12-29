@@ -28,6 +28,10 @@ export default function ClassementsPage() {
   const [l1Split, setL1Split] = useState<"all" | "home" | "away">("all");
   const [euView, setEuView] = useState<"league" | "bracket">("league");
 
+  const split = envelope?.data.ligue1?.split;
+  const hasSplits = Boolean(split?.home.length && split?.away.length);
+  const hasBracket = Boolean(envelope?.data.europe?.knockoutRounds.length);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -63,9 +67,9 @@ export default function ClassementsPage() {
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm font-medium text-[var(--text)]">
-                    {envelope.data.ligue1.competition.name} · 18 équipes
+                    {envelope.data.ligue1.competition.name} · {envelope.data.ligue1.split.all.length} équipes
                   </p>
-                  <Tabs<"all" | "home" | "away">
+                  {hasSplits && <Tabs<"all" | "home" | "away">
                     value={l1Split}
                     onChange={setL1Split}
                     items={[
@@ -73,10 +77,10 @@ export default function ClassementsPage() {
                       { value: "home", label: "Domicile" },
                       { value: "away", label: "Extérieur" },
                     ]}
-                  />
+                  />}
                 </div>
                 <StandingsTable
-                  rows={envelope.data.ligue1.split[l1Split]}
+                  rows={envelope.data.ligue1.split[hasSplits ? l1Split : "all"]}
                   mode="ligue1"
                 />
               </div>
@@ -100,17 +104,17 @@ export default function ClassementsPage() {
                       {envelope.data.europe.table.length} équipes
                     </Badge>
                   </div>
-                  <Tabs<"league" | "bracket">
+                  {hasBracket && <Tabs<"league" | "bracket">
                     value={euView}
                     onChange={setEuView}
                     items={[
                       { value: "league", label: "Phase de ligue" },
                       { value: "bracket", label: "Tableau final" },
                     ]}
-                  />
+                  />}
                 </div>
 
-                {euView === "league" ? (
+                {!hasBracket || euView === "league" ? (
                   <StandingsTable
                     rows={envelope.data.europe.table}
                     mode="europe"
@@ -121,7 +125,7 @@ export default function ClassementsPage() {
               </div>
             ) : (
               <EmptyState
-                title="Aucune compétition européenne"
+                title="Classement européen indisponible"
                 description="Aucune donnée européenne trouvée pour l'OM sur cette saison."
               />
             ))}
@@ -176,14 +180,14 @@ export default function ClassementsPage() {
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                {envelope.data.coupeDeFrance.knockoutRounds.length > 0 && <section className="space-y-3">
                   <h2 className="font-display text-base font-semibold text-[var(--text)]">
                     Arbre des phases finales
                   </h2>
                   <KnockoutBracket
                     rounds={envelope.data.coupeDeFrance.knockoutRounds}
                   />
-                </section>
+                </section>}
               </div>
             ) : (
               <EmptyState

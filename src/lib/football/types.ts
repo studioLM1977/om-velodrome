@@ -254,6 +254,7 @@ export interface PlayerCompetitionStats {
 }
 
 export interface PlayerSummary {
+  statisticsUnavailable?: boolean;
   id: number;
   name: string;
   shortName: string;

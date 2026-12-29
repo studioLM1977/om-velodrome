@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
     const refresh = req.nextUrl.searchParams.get("refresh") === "1";
     const payload = await getOverviewEnvelope(season, refresh);
     return NextResponse.json(payload, {
-      headers: buildApiCacheHeaders(1800, {
+      headers: buildApiCacheHeaders(300, {
         forceRefresh: refresh,
         hasLiveMatch: payload.hasLiveMatch,
         degraded: Boolean(payload.stale || (payload.source === "demo" && payload.notice)),

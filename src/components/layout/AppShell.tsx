@@ -23,7 +23,7 @@ import { useAppContext } from "./AppProvider";
 import { CommandSearch } from "./CommandSearch";
 import { InstallPwaPrompt } from "./InstallPwaPrompt";
 import { TeamCrest } from "@/components/ui/primitives";
-import { formatSeasonLabel } from "@/lib/football/config";
+import { formatSeasonLabel, getCurrentFootballSeason } from "@/lib/football/config";
 import { formatRelativeUpdated } from "@/lib/football/dates";
 import { cn } from "@/lib/utils";
 
@@ -147,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {offline ? <><WifiOff size={15} /> Hors connexion · données enregistrées</> :
               updatedAt && <>
                 <span className={cn("size-1.5 rounded-full", demo ? "bg-[var(--gold)]" : hasLiveMatch ? "bg-red-400" : "bg-[var(--win)]")} />
-                {demo ? "Données de démonstration" : hasLiveMatch ? "Match en direct" : source === "om-official" ? "OM.fr" : source === "football-data" ? "football-data.org" : "API-Football"}
+                {demo ? "Données de démonstration" : hasLiveMatch ? "Match en direct" : source === "om-official" ? "OM.fr" : source === "football-data" ? "OM.fr · football-data.org" : "OM.fr · API-Football"}
               </>}
           </span>
           {offline && demo && <span>Démo</span>}
@@ -158,6 +158,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
         </div>
+        {season !== getCurrentFootballSeason() && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--accent-soft)] p-3 text-sm">
+            <span>Archives · {formatSeasonLabel(season)}</span>
+            <button type="button" className="font-semibold underline" onClick={() => setSeason(getCurrentFootballSeason())}>
+              Revenir à la saison en cours
+            </button>
+          </div>
+        )}
         {notice && <p className="mb-4 rounded-lg bg-[var(--gold-soft)] p-3 text-sm">
           {demo ? "Le service de scores est indisponible. Les résultats affichés sont fictifs." : notice}
         </p>}
