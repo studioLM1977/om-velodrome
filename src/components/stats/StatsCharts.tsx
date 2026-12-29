@@ -44,8 +44,8 @@ export function VenueComparisonChart({ data }: { data: VenueSplitStat[] }) {
           <YAxis tick={{ fill: "var(--text-muted)", fontSize: 11 }} />
           <Tooltip contentStyle={tooltipStyle} />
           <Legend wrapperStyle={{ fontSize: "12px" }} />
-          <Bar dataKey="Buts marqués" fill="#009FE3" radius={[6, 6, 0, 0]} />
-          <Bar dataKey="Buts encaissés" fill="#64748B" radius={[6, 6, 0, 0]} />
+          <Bar dataKey="Buts marqués" fill="#009FE3" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="Buts encaissés" fill="#64748B" radius={[6, 6, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -62,8 +62,8 @@ export function GoalTimingChart({ data }: { data: GoalTimingBucket[] }) {
           <YAxis allowDecimals={false} tick={{ fill: "var(--text-muted)", fontSize: 11 }} />
           <Tooltip contentStyle={tooltipStyle} />
           <Legend wrapperStyle={{ fontSize: "12px" }} />
-          <Bar name="Buts marqués" dataKey="scored" fill="#009FE3" radius={[6, 6, 0, 0]} />
-          <Bar name="Buts encaissés" dataKey="conceded" fill="#EF4444" radius={[6, 6, 0, 0]} />
+          <Bar name="Buts marqués" dataKey="scored" fill="#009FE3" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+          <Bar name="Buts encaissés" dataKey="conceded" fill="#EF4444" radius={[6, 6, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -94,6 +94,7 @@ export function RankEvolutionChart({ data }: { data: RankEvolutionPoint[] }) {
             strokeWidth={3}
             dot={{ r: 4, fill: "#009FE3", stroke: "#F8FAFC", strokeWidth: 1.5 }}
             activeDot={{ r: 6 }}
+            isAnimationActive={false}
           />
         </LineChart>
       </ResponsiveContainer>

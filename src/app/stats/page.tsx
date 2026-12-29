@@ -192,20 +192,63 @@ export default function StatsPage() {
         </Card>
 
         <Card className="min-w-0 p-5">
-          <h2 className="mb-1 font-display text-base font-semibold text-[var(--text)]">
-            Répartition des buts par 15 minutes
-          </h2>
-          <p className="mb-4 text-xs text-[var(--text-muted)]">
-            Moments forts offensifs et périodes de vigilance défensive.
-          </p>
-          {data.goalTiming.some((b) => b.scored > 0 || b.conceded > 0) ? (
-            <GoalTimingChart data={data.goalTiming} />
-          ) : (
-            <EmptyState
-              title="Détail minute par minute indisponible"
-              description="La source de données active ne fournit pas le minutage détaillé des buts sur son plan actuel."
-            />
-          )}
+          {(() => {
+            const isHalvesMode = data.goalTimingMode === "halves";
+            const totalScored = data.goalTiming.reduce((acc, b) => acc + b.scored, 0);
+            const hasTimingData = data.goalTiming.some(
+              (b) => b.scored > 0 || b.conceded > 0,
+            );
+            return (
+              <>
+                <h2 className="mb-1 font-display text-base font-semibold text-[var(--text)]">
+                  {isHalvesMode
+                    ? "Répartition des buts par mi-temps"
+                    : "Répartition des buts par 15 minutes"}
+                </h2>
+                <p className="mb-4 text-xs text-[var(--text-muted)]">
+                  {isHalvesMode
+                    ? "Comparatif 1re mi-temps (0-45') vs 2e mi-temps (46-90') toutes compétitions."
+                    : "Moments forts offensifs et périodes de vigilance défensive."}
+                </p>
+                {hasTimingData ? (
+                  <>
+                    <GoalTimingChart data={data.goalTiming} />
+                    {isHalvesMode && (
+                      <div className="mt-4 grid grid-cols-2 gap-3">
+                        {data.goalTiming.map((b) => {
+                          const share =
+                            totalScored > 0
+                              ? Math.round((b.scored / totalScored) * 100)
+                              : 0;
+                          return (
+                            <div
+                              key={b.bucket}
+                              className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/60 p-3 text-xs"
+                            >
+                              <p className="font-semibold text-[var(--text)]">
+                                {b.bucket}
+                              </p>
+                              <p className="mt-1 tabular-nums text-[var(--text-muted)]">
+                                {b.scored} marqués · {b.conceded} encaissés
+                              </p>
+                              <p className="mt-0.5 tabular-nums text-[var(--accent-bright)]">
+                                {share}% des buts de l&apos;OM
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <EmptyState
+                    title="Détail minute par minute indisponible"
+                    description="La source de données active ne fournit pas le minutage détaillé des buts sur son plan actuel."
+                  />
+                )}
+              </>
+            );
+          })()}
         </Card>
       </div>
 

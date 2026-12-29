@@ -144,7 +144,11 @@ export default function HomePage() {
 
       {/* Hero Next / Live Match */}
       {data.heroMatch ? (
-        <MatchHero match={data.heroMatch} timeZone={timeZone} />
+        <MatchHero
+          match={data.heroMatch}
+          timeZone={timeZone}
+          context={data.heroMatchContext}
+        />
       ) : (
         <EmptyState
           title="Aucun match programmé"

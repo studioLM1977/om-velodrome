@@ -1,7 +1,8 @@
 import {
+  buildHeroMatchContext,
   computeCompetitionRecords,
   computeForm,
-  computeGoalTimingBuckets,
+  computeHalftimeGoalBuckets,
   computeOmOutcome,
   computeVenueSplit,
   getHeroAndSurroundingMatches,
@@ -854,6 +855,7 @@ export function buildOverviewFromFd(
 
   return {
     heroMatch,
+    heroMatchContext: buildHeroMatchContext(heroMatch, standings),
     lastResult,
     recentForm,
     upcomingMatches,
@@ -874,7 +876,7 @@ export function buildStatsFromFd(
 ): StatsAnalytics {
   const records = computeCompetitionRecords(matches);
   const venueSplit = computeVenueSplit(matches);
-  const goalTiming = computeGoalTimingBuckets([]);
+  const goalTiming = computeHalftimeGoalBuckets(matches);
 
   const l1Finished = matches
     .filter((m) => m.competition.key === "ligue1" && m.status.code === "FINISHED")
@@ -902,6 +904,7 @@ export function buildStatsFromFd(
     records,
     venueSplit,
     goalTiming,
+    goalTimingMode: "halves",
     rankEvolution,
     topScorers: [...squad]
       .sort((a, b) => b.totals.goals - a.totals.goals)

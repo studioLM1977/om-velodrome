@@ -350,6 +350,7 @@ export interface StatsAnalytics {
   records: CompetitionRecord[];
   venueSplit: VenueSplitStat[];
   goalTiming: GoalTimingBucket[];
+  goalTimingMode?: "quarter_hour" | "halves";
   rankEvolution: RankEvolutionPoint[];
   topScorers: PlayerSummary[];
   topAssists: PlayerSummary[];
@@ -393,8 +394,20 @@ export interface ClubInfo {
   };
 }
 
+export interface HeroMatchTeamContext {
+  rank: number | null;
+  points: number | null;
+  form: MatchOutcome[];
+}
+
+export interface HeroMatchContext {
+  home: HeroMatchTeamContext;
+  away: HeroMatchTeamContext;
+}
+
 export interface OverviewData {
   heroMatch: MatchSummary | null;
+  heroMatchContext?: HeroMatchContext | null;
   lastResult: MatchSummary | null;
   recentForm: MatchSummary[];
   upcomingMatches: MatchSummary[];

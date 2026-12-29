@@ -2,10 +2,12 @@ import type {
   CompetitionKey,
   CompetitionRecord,
   GoalTimingBucket,
+  HeroMatchContext,
   MatchDetail,
   MatchOutcome,
   MatchSummary,
   StandingRow,
+  StandingsBundle,
   VenueSplitStat,
 } from "./types";
 
@@ -237,6 +239,82 @@ export function computeGoalTimingBuckets(
   }
 
   return buckets;
+}
+
+export function computeHalftimeGoalBuckets(
+  matches: MatchSummary[],
+): GoalTimingBucket[] {
+  let firstScored = 0;
+  let firstConceded = 0;
+  let secondScored = 0;
+  let secondConceded = 0;
+
+  for (const m of matches) {
+    if (m.status.code !== "FINISHED") continue;
+    const ftHome = m.score.home;
+    const ftAway = m.score.away;
+    const htHome = m.score.halftimeHome;
+    const htAway = m.score.halftimeAway;
+    if (
+      ftHome === null ||
+      ftHome === undefined ||
+      ftAway === null ||
+      ftAway === undefined ||
+      htHome === null ||
+      htHome === undefined ||
+      htAway === null ||
+      htAway === undefined
+    ) {
+      continue;
+    }
+
+    const omFt = m.isHome ? ftHome : ftAway;
+    const oppFt = m.isHome ? ftAway : ftHome;
+    const omHt = m.isHome ? htHome : htAway;
+    const oppHt = m.isHome ? htAway : htHome;
+
+    firstScored += Math.max(0, omHt);
+    firstConceded += Math.max(0, oppHt);
+    secondScored += Math.max(0, omFt - omHt);
+    secondConceded += Math.max(0, oppFt - oppHt);
+  }
+
+  return [
+    { bucket: "1re MT (0-45')", scored: firstScored, conceded: firstConceded },
+    { bucket: "2e MT (46-90')", scored: secondScored, conceded: secondConceded },
+  ];
+}
+
+export function buildHeroMatchContext(
+  heroMatch: MatchSummary | null,
+  standings: StandingsBundle,
+): HeroMatchContext | null {
+  if (!heroMatch) return null;
+
+  const table =
+    heroMatch.competition.key === "europe"
+      ? (standings.europe?.table ?? [])
+      : (standings.ligue1?.split.all ?? []);
+
+  if (table.length === 0) return null;
+
+  const homeRow = table.find((r) => r.team.id === heroMatch.homeTeam.id);
+  const awayRow = table.find((r) => r.team.id === heroMatch.awayTeam.id);
+
+  if (!homeRow && !awayRow) return null;
+
+  return {
+    home: {
+      rank: homeRow?.rank ?? null,
+      points: homeRow?.points ?? null,
+      form: (homeRow?.form ?? []).slice(-5),
+    },
+    away: {
+      rank: awayRow?.rank ?? null,
+      points: awayRow?.points ?? null,
+      form: (awayRow?.form ?? []).slice(-5),
+    },
+  };
 }
 
 export function getHeroAndSurroundingMatches(matches: MatchSummary[]): {

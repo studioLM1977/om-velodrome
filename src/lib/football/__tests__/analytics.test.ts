@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildHeroMatchContext,
   computeCompetitionRecords,
   computeForm,
   computeGoalTimingBuckets,
+  computeHalftimeGoalBuckets,
   computeVenueSplit,
   sortStandings,
 } from "../analytics";
-import type { MatchSummary, StandingRow } from "../types";
+import type { MatchSummary, StandingRow, StandingsBundle } from "../types";
 
 const baseTeam = (id: number, name: string) => ({
   id,
@@ -22,6 +24,7 @@ const mkMatch = (
   isHome: boolean,
   omScore: number,
   oppScore: number,
+  halftime?: { om: number; opp: number },
 ): MatchSummary => ({
   id,
   dateUtc,
@@ -41,6 +44,12 @@ const mkMatch = (
   score: {
     home: isHome ? omScore : oppScore,
     away: isHome ? oppScore : omScore,
+    ...(halftime
+      ? {
+          halftimeHome: isHome ? halftime.om : halftime.opp,
+          halftimeAway: isHome ? halftime.opp : halftime.om,
+        }
+      : {}),
   },
   status: {
     code: "FINISHED",
@@ -108,5 +117,42 @@ describe("analytics", () => {
     expect(buckets[2]?.scored).toBe(1);
     expect(buckets[5]?.conceded).toBe(1);
     expect(buckets[3]?.scored).toBe(0);
+  });
+
+  it("computes halftime goal buckets from full-time and half-time scores", () => {
+    const matches = [
+      mkMatch(1, "2026-08-21T18:45:00Z", "ligue1", true, 4, 0, { om: 0, opp: 0 }),
+      mkMatch(2, "2026-08-28T18:45:00Z", "ligue1", false, 2, 1, { om: 1, opp: 1 }),
+      mkMatch(3, "2026-09-04T18:45:00Z", "ligue1", true, 3, 2), // missing HT score ignored
+    ];
+    expect(computeHalftimeGoalBuckets(matches)).toEqual([
+      { bucket: "1re MT (0-45')", scored: 1, conceded: 1 },
+      { bucket: "2e MT (46-90')", scored: 5, conceded: 0 },
+    ]);
+  });
+
+  it("builds hero match context from the matching competition standings table", () => {
+    const heroMatch = mkMatch(10, "2027-01-02T16:00:00Z", "ligue1", false, 0, 0);
+    const standings: StandingsBundle = {
+      ligue1: {
+        competition: heroMatch.competition,
+        split: {
+          all: [
+            { rank: 6, team: baseTeam(81, "OM"), played: 14, won: 9, drawn: 0, lost: 5, goalsFor: 29, goalsAgainst: 18, goalDiff: 11, points: 27, form: ["W", "L", "W", "W", "W", "L"], zone: "uecl" },
+            { rank: 11, team: baseTeam(85, "PSG"), played: 14, won: 5, drawn: 3, lost: 6, goalsFor: 16, goalsAgainst: 19, goalDiff: -3, points: 18, form: ["D", "L", "W"], zone: "none" },
+          ],
+          home: [],
+          away: [],
+        },
+      },
+      europe: null,
+      coupeDeFrance: null,
+    };
+
+    expect(buildHeroMatchContext(heroMatch, standings)).toEqual({
+      home: { rank: 11, points: 18, form: ["D", "L", "W"] },
+      away: { rank: 6, points: 27, form: ["L", "W", "W", "W", "L"] },
+    });
+    expect(buildHeroMatchContext(null, standings)).toBeNull();
   });
 });

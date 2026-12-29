@@ -1,3 +1,4 @@
+import { buildHeroMatchContext } from "./analytics";
 import {
   buildOverviewFromApi,
   buildPlayerDetailFromApi,
@@ -719,7 +720,13 @@ export async function getOverviewEnvelope(
   ]);
 
   if (matchesEnv.source === "demo") {
-    const data = getDemoOverview(effectiveSeason);
+    const rawDemo = getDemoOverview(effectiveSeason);
+    const data = {
+      ...rawDemo,
+      heroMatchContext:
+        rawDemo.heroMatchContext ??
+        buildHeroMatchContext(rawDemo.heroMatch, standingsEnv.data),
+    };
     return makeEnvelope(
       data,
       new Date(matchesEnv.updatedAt).getTime(),
@@ -734,10 +741,17 @@ export async function getOverviewEnvelope(
     );
   }
 
-  const data =
+  const rawLive =
     matchesEnv.source === "football-data"
       ? buildOverviewFromFd(matchesEnv.data, standingsEnv.data, squadEnv.data)
       : buildOverviewFromApi(matchesEnv.data, standingsEnv.data, squadEnv.data);
+
+  const data = {
+    ...rawLive,
+    heroMatchContext:
+      rawLive.heroMatchContext ??
+      buildHeroMatchContext(rawLive.heroMatch, standingsEnv.data),
+  };
 
   return makeEnvelope(
     data,
