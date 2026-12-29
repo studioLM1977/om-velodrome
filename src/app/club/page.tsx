@@ -129,9 +129,21 @@ export default function ClubPage() {
         </Card>
 
         <Card className="p-5">
-          <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-bright)]">
-            <User className="h-4 w-4" />
-          </div>
+          {club.coach.photo ? (
+            <img
+              src={club.coach.photo}
+              alt={club.coach.name}
+              width={48}
+              height={48}
+              loading="lazy"
+              decoding="async"
+              className="mb-3 h-12 w-12 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] object-cover object-top"
+            />
+          ) : (
+            <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-bright)]">
+              <User className="h-4 w-4" />
+            </div>
+          )}
           <h2 className="font-display text-base font-semibold text-[var(--text)]">
             Entraîneur principal
           </h2>

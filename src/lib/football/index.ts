@@ -23,6 +23,10 @@ import {
   fetchFdTeam,
 } from "./football-data";
 import {
+  enrichSquadWithOmOfficial,
+  findOmOfficialCoachPhoto,
+} from "./om-official";
+import {
   TTL_LIVE_MS,
   TTL_MATCHES_MS,
   TTL_SQUAD_MS,
@@ -566,8 +570,9 @@ export async function getSquadEnvelope(
         () => fetchFdSquad(targetSeason, teamRaw, teamRaw.runningCompetitions ?? []),
         { ttlMs: TTL_SQUAD_MS, forceRefresh },
       );
+      const enriched = await enrichSquadWithOmOfficial(cached.value, forceRefresh);
       return makeEnvelope(
-        cached.value,
+        enriched,
         cached.updatedAt,
         ctx,
         targetSeason,
@@ -592,8 +597,9 @@ export async function getSquadEnvelope(
       () => fetchApiSquad(targetSeason),
       { ttlMs: TTL_SQUAD_MS, forceRefresh },
     );
+    const enriched = await enrichSquadWithOmOfficial(cached.value, forceRefresh);
     return makeEnvelope(
-      cached.value,
+      enriched,
       cached.updatedAt,
       ctx,
       targetSeason,
@@ -613,8 +619,9 @@ export async function getSquadEnvelope(
             () => fetchApiSquad(clamped.effectiveSeason),
             { ttlMs: TTL_SQUAD_MS, forceRefresh: false },
           );
+          const enriched = await enrichSquadWithOmOfficial(retryRes.value, false);
           return makeEnvelope(
-            retryRes.value,
+            enriched,
             retryRes.updatedAt,
             {
               ...retryCtx,
@@ -751,8 +758,12 @@ export async function getClubInfoEnvelope(
   }
 
   if (standingsEnv.source === "football-data" && ctx.fdTeamRaw) {
+    const clubInfo = buildClubInfoFromFd(effectiveSeason, ctx.fdTeamRaw, standingsEnv.data);
+    const coachPhoto = await findOmOfficialCoachPhoto(clubInfo.coach.name, forceRefresh);
     return makeEnvelope(
-      buildClubInfoFromFd(effectiveSeason, ctx.fdTeamRaw, standingsEnv.data),
+      coachPhoto
+        ? { ...clubInfo, coach: { ...clubInfo.coach, photo: coachPhoto } }
+        : clubInfo,
       new Date(standingsEnv.updatedAt).getTime(),
       {
         source: "football-data",
@@ -771,8 +782,11 @@ export async function getClubInfoEnvelope(
     () => fetchApiClubInfo(effectiveSeason, standingsEnv.data),
     { ttlMs: TTL_SQUAD_MS, forceRefresh },
   );
+  const coachPhoto = await findOmOfficialCoachPhoto(club.value.coach.name, forceRefresh);
   return makeEnvelope(
-    club.value,
+    coachPhoto
+      ? { ...club.value, coach: { ...club.value.coach, photo: coachPhoto } }
+      : club.value,
     club.updatedAt,
     {
       source: "api-football",

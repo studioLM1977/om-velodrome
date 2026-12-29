@@ -391,7 +391,8 @@ export function PlayerAvatar({
   photo?: string | null;
   size?: number;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const failed = Boolean(photo && failedUrl === photo);
 
   if (photo && !failed) {
     return (
@@ -400,7 +401,9 @@ export function PlayerAvatar({
         alt={name}
         width={size}
         height={size}
-        onError={() => setFailed(true)}
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailedUrl(photo)}
         className="shrink-0 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] object-cover object-top"
         style={{ width: size, height: size }}
       />

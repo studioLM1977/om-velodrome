@@ -254,11 +254,18 @@ export default function EffectifPage() {
                                   {player.positionLabel} · {player.nationality}
                                 </p>
                               </div>
-                              {stat.rating !== null && (
-                                <span className="shrink-0 rounded-lg bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-bold tabular-nums text-[var(--accent-bright)]">
-                                  {stat.rating.toFixed(1)}
-                                </span>
-                              )}
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                {player.number > 0 && (
+                                  <span className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-1.5 py-0.5 font-display text-[11px] font-bold tabular-nums text-[var(--accent-bright)]">
+                                    #{player.number}
+                                  </span>
+                                )}
+                                {stat.rating !== null && (
+                                  <span className="rounded-lg bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-bold tabular-nums text-[var(--accent-bright)]">
+                                    {stat.rating.toFixed(1)}
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             <div className="mt-3 grid grid-cols-4 gap-1.5 border-t border-[var(--border)] pt-2.5 text-center">

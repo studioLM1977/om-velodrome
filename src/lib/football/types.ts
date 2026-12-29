@@ -377,6 +377,7 @@ export interface ClubInfo {
     name: string;
     nationality: string;
     since: string;
+    photo?: string | null;
   };
   president?: string;
   colors: string;
