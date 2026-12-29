@@ -1,11 +1,15 @@
 import { TTL_SQUAD_MS, getOrSetCache } from "./cache";
-import type { PlayerPositionGroup, PlayerSummary } from "./types";
+import type {
+  CompetitionKey,
+  PlayerCompetitionStats,
+  PlayerPositionGroup,
+  PlayerSummary,
+} from "./types";
 
 const OM_OFFICIAL_BASE_URL = "https://www.om.fr/fr/equipe/hommes";
 const OM_OFFICIAL_CACHE_KEY = "om-official:squad-media";
-const OM_OFFICIAL_BIO_TTL_MS = 24 * 60 * 60 * 1000; // 24 h
 const OM_OFFICIAL_SQUAD_TIMEOUT_MS = 5000;
-const OM_OFFICIAL_BIO_TIMEOUT_MS = 4000;
+const OM_OFFICIAL_PROFILE_TIMEOUT_MS = 4500;
 const SANITY_PORTRAIT_QUERY =
   "w=320&h=320&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.22&auto=format&q=85";
 
@@ -35,9 +39,16 @@ export interface OmOfficialPlayerBio {
   preferredFoot: "Droit" | "Gauche" | "Ambidextre" | null;
 }
 
+export interface OmOfficialPlayerProfile {
+  bio: OmOfficialPlayerBio | null;
+  totals: PlayerSummary["totals"] | null;
+  byCompetition: PlayerCompetitionStats[];
+}
+
 export interface EnrichSquadOptions {
   forceRefresh?: boolean;
   includeAdditionalPlayers?: boolean;
+  includeStats?: boolean;
 }
 
 export function buildOmPlayerUrl(slug: string): string {
@@ -376,6 +387,177 @@ export function parseOmOfficialPlayerBioHtml(
   };
 }
 
+function readBalancedJson(
+  str: string,
+  startIdx: number,
+  openCh: string,
+  closeCh: string,
+): string | null {
+  if (str[startIdx] !== openCh) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+
+  for (let i = startIdx; i < str.length; i += 1) {
+    const ch = str[i];
+    if (esc) {
+      esc = false;
+      continue;
+    }
+    if (ch === "\\") {
+      esc = true;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = !inStr;
+      continue;
+    }
+    if (inStr) continue;
+    if (ch === openCh) {
+      depth += 1;
+    } else if (ch === closeCh) {
+      depth -= 1;
+      if (depth === 0) {
+        return str.slice(startIdx, i + 1);
+      }
+    }
+  }
+  return null;
+}
+
+function toNumber(raw: unknown): number {
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : 0;
+}
+
+function mapOptaStatsToTotals(
+  raw: Record<string, unknown>,
+): PlayerSummary["totals"] | null {
+  if (Object.keys(raw).length === 0) return null;
+
+  const appearances = toNumber(raw.appearances ?? raw.games_played);
+  const starts = toNumber(raw.starts);
+  const minutes = toNumber(raw.time_played);
+  const goals = toNumber(raw.goals);
+  const assists = toNumber(raw.goal_assists);
+  const shots = toNumber(raw.total_shots);
+  const shotsOnTarget = toNumber(raw.shots_on_target_inc_goals);
+  const keyPasses = toNumber(raw.key_passes_attempt_assists ?? raw.shots_created);
+  const yellowCards = toNumber(raw.yellow_cards);
+  const redCards = toNumber(raw.total_red_cards ?? raw.red_cards);
+  const cleanSheets =
+    typeof raw.clean_sheets === "number" ? raw.clean_sheets : null;
+  const saves = typeof raw.saves_made === "number" ? raw.saves_made : null;
+
+  if (appearances <= 0 && minutes <= 0 && goals <= 0 && assists <= 0) {
+    return null;
+  }
+
+  return {
+    appearances,
+    starts,
+    minutes,
+    goals,
+    assists,
+    shots,
+    shotsOnTarget,
+    keyPasses,
+    yellowCards,
+    redCards,
+    rating: null,
+    cleanSheets,
+    saves,
+  };
+}
+
+function classifyOmTournamentKey(name: string): CompetitionKey {
+  if (/ligue 1/i.test(name)) return "ligue1";
+  if (/europa|champions|conference|uefa/i.test(name)) return "europe";
+  if (/coupe de france/i.test(name)) return "coupe_de_france";
+  return "other";
+}
+
+const COMP_SORT_ORDER: CompetitionKey[] = [
+  "ligue1",
+  "europe",
+  "coupe_de_france",
+  "other",
+];
+
+export function parseOmOfficialPlayerProfileHtml(
+  html: string,
+  slug?: string,
+): OmOfficialPlayerProfile {
+  const bio = parseOmOfficialPlayerBioHtml(html, slug);
+  const flat = html.replace(/\\"/g, '"');
+
+  let anchorIdx = slug ? flat.indexOf(`"slug":"${slug}"`) : -1;
+  if (anchorIdx === -1) {
+    anchorIdx = flat.indexOf('"teamKey":"men"');
+  }
+  const searchFrom = anchorIdx !== -1 ? anchorIdx : 0;
+
+  let totals: PlayerSummary["totals"] | null = null;
+  const statsMarker = flat.indexOf('"stats":{', searchFrom);
+  if (statsMarker !== -1) {
+    const rawJson = readBalancedJson(flat, statsMarker + 8, "{", "}");
+    if (rawJson) {
+      try {
+        const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+        totals = mapOptaStatsToTotals(parsed);
+      } catch {
+        // ignore malformed chunk
+      }
+    }
+  }
+
+  const byCompetition: PlayerCompetitionStats[] = [];
+  const byTMarker = flat.indexOf('"statsByTournament":[', searchFrom);
+  if (byTMarker !== -1) {
+    const rawArray = readBalancedJson(flat, byTMarker + 20, "[", "]");
+    if (rawArray) {
+      try {
+        const parsed = JSON.parse(rawArray) as Array<{
+          tournament?: { name?: string };
+          stats?: Record<string, unknown>;
+        }>;
+        for (const entry of parsed) {
+          const tName = (entry.tournament?.name ?? "").trim();
+          if (!tName || !entry.stats) continue;
+          const mapped = mapOptaStatsToTotals(entry.stats);
+          if (!mapped) continue;
+
+          byCompetition.push({
+            competitionKey: classifyOmTournamentKey(tName),
+            competitionName: tName,
+            appearances: mapped.appearances,
+            starts: mapped.starts,
+            minutes: mapped.minutes,
+            goals: mapped.goals,
+            assists: mapped.assists,
+            shots: mapped.shots,
+            shotsOnTarget: mapped.shotsOnTarget,
+            keyPasses: mapped.keyPasses,
+            yellowCards: mapped.yellowCards,
+            redCards: mapped.redCards,
+            rating: null,
+            cleanSheets: mapped.cleanSheets ?? null,
+            saves: mapped.saves ?? null,
+          });
+        }
+        byCompetition.sort(
+          (a, b) =>
+            COMP_SORT_ORDER.indexOf(a.competitionKey) -
+            COMP_SORT_ORDER.indexOf(b.competitionKey),
+        );
+      } catch {
+        // ignore malformed array
+      }
+    }
+  }
+
+  return { bio, totals, byCompetition };
+}
+
 function levenshteinDistance(a: string, b: string): number {
   if (a === b) return 0;
   if (a.length === 0) return b.length;
@@ -551,13 +733,13 @@ export async function getOmOfficialDirectory(
   }
 }
 
-async function fetchOmOfficialPlayerBio(
+async function fetchOmOfficialPlayerProfile(
   slug: string,
   forceRefresh = false,
-): Promise<OmOfficialPlayerBio | null> {
+): Promise<OmOfficialPlayerProfile> {
   try {
     const init: NextFetchInit = {
-      signal: AbortSignal.timeout(OM_OFFICIAL_BIO_TIMEOUT_MS),
+      signal: AbortSignal.timeout(OM_OFFICIAL_PROFILE_TIMEOUT_MS),
       headers: {
         "user-agent":
           "Mozilla/5.0 (compatible; OM-Velodrome-PWA/1.0; +https://om-velodrome.vercel.app)",
@@ -565,14 +747,32 @@ async function fetchOmOfficialPlayerBio(
       },
       ...(forceRefresh
         ? { cache: "no-store" as const }
-        : { next: { revalidate: 86400 } }),
+        : { next: { revalidate: 21600 } }),
     };
     const res = await fetch(buildOmPlayerUrl(slug), init);
-    if (!res.ok) return null;
+    if (!res.ok) return { bio: null, totals: null, byCompetition: [] };
     const html = await res.text();
-    return parseOmOfficialPlayerBioHtml(html, slug);
+    return parseOmOfficialPlayerProfileHtml(html, slug);
   } catch {
-    return null;
+    return { bio: null, totals: null, byCompetition: [] };
+  }
+}
+
+export async function getOmOfficialPlayerProfile(
+  slug: string,
+  forceRefresh = false,
+): Promise<OmOfficialPlayerProfile> {
+  const safeSlug = slug.trim().toLowerCase();
+  if (!safeSlug) return { bio: null, totals: null, byCompetition: [] };
+  try {
+    const cached = await getOrSetCache(
+      `om-official:profile:${safeSlug}`,
+      () => fetchOmOfficialPlayerProfile(safeSlug, forceRefresh),
+      { ttlMs: TTL_SQUAD_MS, forceRefresh },
+    );
+    return cached.value;
+  } catch {
+    return { bio: null, totals: null, byCompetition: [] };
   }
 }
 
@@ -580,18 +780,42 @@ export async function getOmOfficialPlayerBio(
   slug: string,
   forceRefresh = false,
 ): Promise<OmOfficialPlayerBio | null> {
-  const safeSlug = slug.trim().toLowerCase();
-  if (!safeSlug) return null;
-  try {
-    const cached = await getOrSetCache(
-      `om-official:bio:${safeSlug}`,
-      () => fetchOmOfficialPlayerBio(safeSlug, forceRefresh),
-      { ttlMs: OM_OFFICIAL_BIO_TTL_MS, forceRefresh },
-    );
-    return cached.value;
-  } catch {
-    return null;
-  }
+  const profile = await getOmOfficialPlayerProfile(slug, forceRefresh);
+  return profile.bio;
+}
+
+function mergeProfileIntoPlayer(
+  player: PlayerSummary,
+  profile: OmOfficialPlayerProfile,
+  includeStats: boolean,
+): PlayerSummary {
+  const bio = profile.bio;
+  const nextTotals =
+    includeStats && profile.totals
+      ? {
+          ...profile.totals,
+          rating: player.totals.rating ?? profile.totals.rating,
+        }
+      : player.totals;
+  const nextByComp =
+    includeStats && profile.byCompetition.length > 0
+      ? profile.byCompetition
+      : player.byCompetition;
+
+  return {
+    ...player,
+    nationality:
+      player.nationality && player.nationality !== "—"
+        ? player.nationality
+        : (bio?.nationality || player.nationality),
+    age: player.age > 0 ? player.age : computeAgeFromDob(bio?.dateOfBirth),
+    height: player.height || bio?.height || null,
+    weight: player.weight || bio?.weight || null,
+    preferredFoot: player.preferredFoot || bio?.preferredFoot || null,
+    placeOfBirth: player.placeOfBirth || bio?.placeOfBirth || null,
+    totals: nextTotals,
+    byCompetition: nextByComp,
+  };
 }
 
 export async function enrichSquadWithOmOfficial(
@@ -600,7 +824,11 @@ export async function enrichSquadWithOmOfficial(
 ): Promise<PlayerSummary[]> {
   if (players.length === 0) return players;
 
-  const { forceRefresh = false, includeAdditionalPlayers = false } = options;
+  const {
+    forceRefresh = false,
+    includeAdditionalPlayers = false,
+    includeStats = false,
+  } = options;
   const directory = await getOmOfficialDirectory(forceRefresh);
   if (directory.players.length === 0) return players;
 
@@ -619,7 +847,9 @@ export async function enrichSquadWithOmOfficial(
       ...player,
       photo: player.photo || match.photo,
       number: player.number > 0 ? player.number : (match.number ?? player.number),
-      position: shouldOverridePosition ? (match.position ?? player.position) : player.position,
+      position: shouldOverridePosition
+        ? (match.position ?? player.position)
+        : player.position,
       positionLabel: shouldOverridePosition
         ? (match.positionLabel ?? player.positionLabel)
         : player.positionLabel,
@@ -628,33 +858,26 @@ export async function enrichSquadWithOmOfficial(
     };
   });
 
-  if (!includeAdditionalPlayers) {
-    return enriched;
-  }
+  const combined: PlayerSummary[] = [...enriched];
 
-  const missing = directory.players.filter((p) => !matchedSlugs.has(p.slug));
-  if (missing.length === 0) {
-    return enriched;
-  }
-
-  const extras = await Promise.all(
-    missing.map(async (p): Promise<PlayerSummary> => {
-      const bio = await getOmOfficialPlayerBio(p.slug, forceRefresh);
+  if (includeAdditionalPlayers) {
+    const missing = directory.players.filter((p) => !matchedSlugs.has(p.slug));
+    for (const p of missing) {
       const parts = p.name.split(" ");
-      return {
+      combined.push({
         id: deterministicOmPlayerId(p.slug),
         name: p.name,
         shortName: parts[parts.length - 1] || p.name,
         number: p.number ?? 0,
         position: p.position ?? "Midfielder",
         positionLabel: p.positionLabel ?? "Milieu",
-        nationality: bio?.nationality || "—",
-        age: computeAgeFromDob(bio?.dateOfBirth),
-        height: bio?.height ?? null,
-        weight: bio?.weight ?? null,
-        placeOfBirth: bio?.placeOfBirth ?? null,
+        nationality: "—",
+        age: 0,
+        height: null,
+        weight: null,
+        placeOfBirth: null,
         photo: p.photo,
-        preferredFoot: bio?.preferredFoot ?? null,
+        preferredFoot: null,
         omSlug: p.slug,
         omUrl: buildOmPlayerUrl(p.slug),
         totals: {
@@ -671,11 +894,35 @@ export async function enrichSquadWithOmOfficial(
           rating: null,
         },
         byCompetition: [],
-      };
+      });
+    }
+  }
+
+  if (!includeStats) {
+    if (!includeAdditionalPlayers) return combined;
+    // Still fetch bio for newly added players without full stats fetch
+    return Promise.all(
+      combined.map(async (player) => {
+        if (player.age > 0 || !player.omSlug) return player;
+        const profile = await getOmOfficialPlayerProfile(
+          player.omSlug,
+          forceRefresh,
+        );
+        return mergeProfileIntoPlayer(player, profile, false);
+      }),
+    );
+  }
+
+  return Promise.all(
+    combined.map(async (player) => {
+      if (!player.omSlug) return player;
+      const profile = await getOmOfficialPlayerProfile(
+        player.omSlug,
+        forceRefresh,
+      );
+      return mergeProfileIntoPlayer(player, profile, true);
     }),
   );
-
-  return [...enriched, ...extras];
 }
 
 export async function enrichPlayerWithOmOfficialBio(
@@ -689,31 +936,15 @@ export async function enrichPlayerWithOmOfficialBio(
   }
   if (!slug) return player;
 
-  const bio = await getOmOfficialPlayerBio(slug, forceRefresh);
+  const profile = await getOmOfficialPlayerProfile(slug, forceRefresh);
   const omUrl = player.omUrl || buildOmPlayerUrl(slug);
+  const needsStats = player.totals.minutes <= 0 && player.byCompetition.length === 0;
 
-  if (!bio) {
-    return {
-      ...player,
-      omSlug: slug,
-      omUrl,
-    };
-  }
-
-  return {
-    ...player,
-    omSlug: slug,
-    omUrl,
-    nationality:
-      player.nationality && player.nationality !== "—"
-        ? player.nationality
-        : (bio.nationality || player.nationality),
-    age: player.age > 0 ? player.age : computeAgeFromDob(bio.dateOfBirth),
-    height: player.height || bio.height,
-    weight: player.weight || bio.weight,
-    preferredFoot: player.preferredFoot || bio.preferredFoot,
-    placeOfBirth: player.placeOfBirth || bio.placeOfBirth,
-  };
+  return mergeProfileIntoPlayer(
+    { ...player, omSlug: slug, omUrl },
+    profile,
+    needsStats,
+  );
 }
 
 export async function findOmOfficialCoachPhoto(

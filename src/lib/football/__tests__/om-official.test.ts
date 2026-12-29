@@ -5,6 +5,7 @@ import {
   matchOmOfficialPerson,
   normalizePersonName,
   parseOmOfficialPlayerBioHtml,
+  parseOmOfficialPlayerProfileHtml,
   parseOmOfficialSquadHtml,
   type OmOfficialPerson,
 } from "../om-official";
@@ -246,5 +247,114 @@ describe("om-official", () => {
       },
     ];
     expect(matchOmOfficialPerson("Amine", ambiguous)).toBeNull();
+  });
+
+  it("parses Opta season totals and competition breakdown from OM.fr player pages", () => {
+    const gouiriPayload = {
+      name: "Amine Gouiri",
+      slug: "amine-gouiri",
+      teamKey: "men",
+      nationality: "Algeria",
+      dateOfBirth: "$D2000-02-15T00:00:00.000Z",
+      placeOfBirth: "Bourgoin-Jallieu",
+      height: 181,
+      weight: 80,
+      foot: "right",
+      stats: {
+        appearances: 21,
+        starts: 19,
+        time_played: 1660,
+        goals: 15,
+        goal_assists: 5,
+        total_shots: 43,
+        shots_on_target_inc_goals: 26,
+        key_passes_attempt_assists: 19,
+        yellow_cards: 2,
+        total_red_cards: 0,
+      },
+      statsByTournament: [
+        {
+          tournament: { name: "Coupe de France" },
+          stats: { appearances: 1, starts: 1, time_played: 90, goals: 2, goal_assists: 1 },
+        },
+        {
+          tournament: { name: "UEFA Europa League" },
+          stats: { appearances: 6, starts: 4, time_played: 355, goals: 2, yellow_cards: 1 },
+        },
+        {
+          tournament: { name: "Ligue 1" },
+          stats: { appearances: 14, starts: 14, time_played: 1215, goals: 11, goal_assists: 4 },
+        },
+      ],
+    };
+
+    const html = `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(gouiriPayload))}])</script>`;
+    const profile = parseOmOfficialPlayerProfileHtml(html, "amine-gouiri");
+
+    expect(profile.totals).toEqual({
+      appearances: 21,
+      starts: 19,
+      minutes: 1660,
+      goals: 15,
+      assists: 5,
+      shots: 43,
+      shotsOnTarget: 26,
+      keyPasses: 19,
+      yellowCards: 2,
+      redCards: 0,
+      rating: null,
+      cleanSheets: null,
+      saves: null,
+    });
+    expect(profile.byCompetition.map((c) => c.competitionKey)).toEqual([
+      "ligue1",
+      "europe",
+      "coupe_de_france",
+    ]);
+    expect(profile.byCompetition[0]).toMatchObject({
+      competitionName: "Ligue 1",
+      appearances: 14,
+      minutes: 1215,
+      goals: 11,
+      assists: 4,
+    });
+
+    const keeperPayload = {
+      name: "Jeffrey de Lange",
+      slug: "jeffrey-de-lange",
+      teamKey: "men",
+      stats: {
+        appearances: 21,
+        starts: 21,
+        time_played: 1890,
+        clean_sheets: 8,
+        saves_made: 82,
+        yellow_cards: 1,
+        total_red_cards: 1,
+      },
+      statsByTournament: [],
+    };
+    const keeperHtml = `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(keeperPayload))}])</script>`;
+    const keeperProfile = parseOmOfficialPlayerProfileHtml(keeperHtml, "jeffrey-de-lange");
+    expect(keeperProfile.totals).toMatchObject({
+      appearances: 21,
+      minutes: 1890,
+      cleanSheets: 8,
+      saves: 82,
+      yellowCards: 1,
+      redCards: 1,
+    });
+
+    const emptyPayload = {
+      name: "Alexi Koum",
+      slug: "alexi-koum",
+      teamKey: "men",
+      stats: {},
+      statsByTournament: [],
+    };
+    const emptyHtml = `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(emptyPayload))}])</script>`;
+    const emptyProfile = parseOmOfficialPlayerProfileHtml(emptyHtml, "alexi-koum");
+    expect(emptyProfile.totals).toBeNull();
+    expect(emptyProfile.byCompetition).toEqual([]);
   });
 });

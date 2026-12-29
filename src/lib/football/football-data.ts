@@ -862,10 +862,20 @@ export function buildOverviewFromFd(
     ligue1Snippet,
     omRankLigue1: omIdx >= 0 ? (allL1[omIdx]?.rank ?? null) : null,
     topScorers: [...squad]
-      .sort((a, b) => b.totals.goals - a.totals.goals)
+      .sort(
+        (a, b) =>
+          b.totals.goals - a.totals.goals ||
+          b.totals.assists - a.totals.assists ||
+          b.totals.minutes - a.totals.minutes,
+      )
       .slice(0, 3),
     topAssists: [...squad]
-      .sort((a, b) => b.totals.assists - a.totals.assists)
+      .sort(
+        (a, b) =>
+          b.totals.assists - a.totals.assists ||
+          b.totals.goals - a.totals.goals ||
+          b.totals.minutes - a.totals.minutes,
+      )
       .slice(0, 3),
   };
 }
@@ -907,13 +917,27 @@ export function buildStatsFromFd(
     goalTimingMode: "halves",
     rankEvolution,
     topScorers: [...squad]
-      .sort((a, b) => b.totals.goals - a.totals.goals)
+      .sort(
+        (a, b) =>
+          b.totals.goals - a.totals.goals ||
+          b.totals.assists - a.totals.assists ||
+          b.totals.minutes - a.totals.minutes,
+      )
       .slice(0, 6),
     topAssists: [...squad]
-      .sort((a, b) => b.totals.assists - a.totals.assists)
+      .sort(
+        (a, b) =>
+          b.totals.assists - a.totals.assists ||
+          b.totals.goals - a.totals.goals ||
+          b.totals.minutes - a.totals.minutes,
+      )
       .slice(0, 6),
     mostPlayed: [...squad]
-      .sort((a, b) => b.totals.appearances - a.totals.appearances)
+      .sort(
+        (a, b) =>
+          b.totals.minutes - a.totals.minutes ||
+          b.totals.appearances - a.totals.appearances,
+      )
       .slice(0, 6),
   };
 }

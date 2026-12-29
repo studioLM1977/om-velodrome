@@ -586,6 +586,7 @@ export async function getSquadEnvelope(
       const enriched = await enrichSquadWithOmOfficial(cached.value, {
         forceRefresh,
         includeAdditionalPlayers: targetSeason === getCurrentFootballSeason(),
+        includeStats: targetSeason === getCurrentFootballSeason(),
       });
       return makeEnvelope(
         enriched,
