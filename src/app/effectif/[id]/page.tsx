@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
+import { FavoriteButton } from "@/components/fan/FanProvider";
 import { useFootballData } from "@/components/layout/useFootballData";
 import { PlayerRadarCompare } from "@/components/squad/PlayerRadarCompare";
 import {
@@ -52,15 +53,16 @@ export default function PlayerDetailPage() {
       </Link>
 
       {/* Player Header */}
-      <Card className="bg-gradient-to-br from-[#0A1D36] via-[#071427] to-[#050C18] p-5 text-white sm:p-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+      <Card className="player-card relative overflow-hidden p-5 text-white sm:p-7">
+        <div className="absolute top-3 right-3"><FavoriteButton player={player} /></div>
+        <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-center sm:pr-10">
           <PlayerAvatar
             name={player.name}
             number={player.number}
             photo={player.photo}
-            size={84}
+            size={136}
           />
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="min-w-0 flex-1 space-y-2 sm:min-w-56">
             <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant="azure"
@@ -108,17 +110,27 @@ export default function PlayerDetailPage() {
             ].map((kpi) => (
               <div
                 key={kpi.label}
-                className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-center"
+                className="rounded-xl border border-white/10 bg-black/20 px-1 py-2 sm:px-4 text-center"
               >
                 <p className="font-display text-xl font-bold tabular-nums text-white">
                   {kpi.value}
                 </p>
-                <p className="text-[10px] text-slate-400">{kpi.label}</p>
+                <p className="text-[11px] text-slate-200">{kpi.label}</p>
               </div>
             ))}
           </div>
         </div>
       </Card>
+
+      {player.photo?.includes("wikimedia.org/") && (
+        <p className="text-xs text-[var(--text-muted)]">
+          Photo · <a className="underline" href={`https://commons.wikimedia.org/wiki/File:${player.photo.split("/").at(-2)}`} target="_blank" rel="noopener noreferrer">
+            {player.id === 1031 ? "Zafer" : player.id === 1022 ? "Bryan Berlin" : player.id === 1017 ? "Supporterhéninois" : "Paté kroute"} · Wikimedia Commons
+          </a> · <a className="underline" href={`https://creativecommons.org/licenses/${player.id === 1031 ? "by" : "by-sa"}/4.0/`}>
+            CC {player.id === 1031 ? "BY" : "BY-SA"} 4.0
+          </a>
+        </p>
+      )}
 
       {/* Stats by competition */}
       <Card className="overflow-hidden">

@@ -1,3 +1,4 @@
+import { getChannels } from "@/lib/football/broadcast";
 import { NextRequest, NextResponse } from "next/server";
 import { getMatchDetailEnvelope } from "@/lib/football";
 import { parseSeasonParam } from "@/lib/football/config";
@@ -19,7 +20,9 @@ export async function GET(
     if (!env.data) {
       return NextResponse.json({ error: "Match introuvable" }, { status: 404 });
     }
-    return NextResponse.json(env, {
+    const channels = env.source === "demo" || env.data.status.code === "FINISHED"
+      ? [] : await getChannels(env.data);
+    return NextResponse.json({ ...env, data: { ...env.data, channels } }, {
       headers: buildApiCacheHeaders(1800, {
         forceRefresh: refresh,
         hasLiveMatch: env.hasLiveMatch,

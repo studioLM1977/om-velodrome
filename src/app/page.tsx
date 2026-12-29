@@ -10,6 +10,8 @@ import {
   Trophy,
 } from "lucide-react";
 import { useFootballData } from "@/components/layout/useFootballData";
+import { useFan, Prediction } from "@/components/fan/FanProvider";
+import { MatchAlerts } from "@/components/fan/MatchAlerts";
 import { MatchHero } from "@/components/match/MatchHero";
 import { OmNewsWidget } from "@/components/news/OmNewsWidget";
 import {
@@ -29,6 +31,7 @@ import { cn } from "@/lib/utils";
 
 export default function HomePage() {
   const { envelope, loading, error, loadData, timeZone } = useFootballData<OverviewData>("overview");
+  const { prefs, scope } = useFan();
   const [formLimit, setFormLimit] = useState<5 | 10>(5);
   const [formComp, setFormComp] = useState<CompetitionKey | "all">("all");
   const [scorerMode, setScorerMode] = useState<"goals" | "assists">("goals");
@@ -94,6 +97,22 @@ export default function HomePage() {
         />
       )}
 
+      {data.heroMatch && <>
+        <MatchAlerts key={"alerts:" + scope + data.heroMatch.id} match={data.heroMatch} loadData={loadData} />
+        {data.heroMatch.status.code === "UPCOMING" && <Prediction key={scope + data.heroMatch.id} match={data.heroMatch} />}
+      </>}
+
+      {prefs.hidden ? (
+        <Card className="space-y-4 p-5">
+          <CardTitle>Résultats masqués</CardTitle>
+          <p className="text-sm text-[var(--text-muted)]">Choisissez une rencontre pour en révéler le score.</p>
+          {data.recentForm.slice(-5).reverse().map(m => <Link key={m.id} href={`/matchs/${m.id}`} className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-sm">
+            {m.homeTeam.shortName} – {m.awayTeam.shortName}
+            <span>{formatDateInTimeZone(m.dateUtc, timeZone).dateShort} →</span>
+          </Link>)}
+          <Link className="block text-sm text-[var(--accent-bright)]" href="/matchs">Tous les matchs →</Link>
+        </Card>
+      ) : <>
       {/* Last Result & Recent Form */}
       <div className="grid gap-4 md:grid-cols-2 sm:gap-5">
         {/* Dernier résultat */}
@@ -451,6 +470,7 @@ export default function HomePage() {
 
       {/* Official OM.fr News */}
       <OmNewsWidget />
+      </>}
     </div>
   );
 }

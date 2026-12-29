@@ -138,6 +138,7 @@ export interface H2HSummary {
 }
 
 export interface MatchDetail extends MatchSummary {
+  channels?: string[];
   events: MatchEvent[];
   lineups: {
     home: TeamLineup | null;

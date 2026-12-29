@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import { History } from "@/components/fan/History";
 import { Building2, Calendar, MapPin, Star, Trophy, User } from "lucide-react";
 import { useFootballData } from "@/components/layout/useFootballData";
 import {
@@ -72,6 +72,8 @@ export default function ClubPage() {
           </div>
         </div>
       </Card>
+
+      <History />
 
       {/* Dynamic Club Details */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -191,7 +193,9 @@ export default function ClubPage() {
                   {t.count}
                 </span>
               </div>
-              <div className="mt-4 flex flex-wrap gap-1.5">
+              <details className="mt-3" open={t.highlight}>
+                <summary className="cursor-pointer py-2 text-xs font-semibold">Années des titres</summary>
+                <div className="mt-2 flex flex-wrap gap-1.5">
                 {t.years.map((yr) => (
                   <span
                     key={yr}
@@ -205,7 +209,8 @@ export default function ClubPage() {
                     {yr}
                   </span>
                 ))}
-              </div>
+                </div>
+              </details>
             </Card>
           ))}
         </div>

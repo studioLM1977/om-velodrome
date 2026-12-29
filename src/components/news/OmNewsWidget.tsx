@@ -15,6 +15,7 @@ interface OmNewsResponse {
 export function OmNewsWidget() {
   const { refreshTick } = useAppContext();
   const lastRefresh = useRef(refreshTick);
+  const [transfers, setTransfers] = useState(false);
   const [items, setItems] = useState<OmNewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -26,7 +27,7 @@ export function OmNewsWidget() {
     const id = window.setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/om/news?limit=6${force ? "&refresh=1" : ""}`,
+          `/api/om/news?limit=12${force ? "&refresh=1" : ""}`,
         );
         if (!res.ok) return;
         const json = (await res.json()) as OmNewsResponse;
@@ -46,9 +47,9 @@ export function OmNewsWidget() {
     };
   }, [refreshTick]);
 
-  if (!loading && items.length === 0) {
-    return null;
-  }
+  const selected = transfers
+    ? items.filter(item => /mercato|transfert|prêté|recrue|signe|rejoint|prolonge|bienvenue|quitte|arrivée|départ/i.test(item.category + " " + item.title))
+    : items.slice(0, 6);
 
   return (
     <section className="space-y-4">
@@ -68,6 +69,17 @@ export function OmNewsWidget() {
         </a>
       </div>
 
+      <div className="flex gap-2">
+        {["À la une", "Mercato"].map((label, index) => (
+          <button key={label} onClick={() => setTransfers(!!index)} aria-pressed={transfers === !!index}
+            className="min-h-10 rounded-xl px-4 text-sm font-semibold aria-pressed:bg-[var(--accent-soft)] aria-pressed:text-[var(--accent-bright)]">
+            {label}
+          </button>
+        ))}
+      </div>
+      {!loading && !selected.length && <p className="text-sm text-[var(--text-muted)]">
+        {!items.length ? "Le fil OM.fr est temporairement indisponible." : "Aucune annonce mercato parmi les dernières actualités du club."}
+      </p>}
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
@@ -76,7 +88,7 @@ export function OmNewsWidget() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => {
+          {selected.map((item) => {
             const imgBroken = !item.image || failedImages[item.slug];
             return (
               <a

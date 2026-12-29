@@ -11,8 +11,11 @@ import {
   ShieldAlert,
   Sparkles,
   UserCheck,
+  Tv,
 } from "lucide-react";
 import { useFootballData } from "@/components/layout/useFootballData";
+import { MatchAlerts } from "@/components/fan/MatchAlerts";
+import { Prediction, SpoilerGate, useFan } from "@/components/fan/FanProvider";
 import { Pitch2D } from "@/components/match/Pitch2D";
 import { ShareMatchButton } from "@/components/match/ShareMatchButton";
 import {
@@ -67,6 +70,8 @@ export default function MatchDetailPage() {
   const params = useParams<{ id: string }>();
   const matchId = params.id;
   const { envelope, loading, error, loadData, timeZone } = useFootballData<MatchDetail | null>(`matches/${matchId}`);
+  const { scope } = useFan();
+  const [newest, setNewest] = useState(true);
   const [tab, setTab] = useState<DetailTab>("timeline");
 
   if (loading && !envelope) {
@@ -93,7 +98,9 @@ export default function MatchDetailPage() {
   const hasScore = match.score.home !== null && match.score.away !== null;
 
   return (
-    <div className="space-y-6">
+    <SpoilerGate key={scope + match.id} label={match.status.code === "UPCOMING" ? "Consulter l’avant-match" : "Révéler le score"}>
+    <div className="space-y-5">
+      <MatchAlerts key={"alerts:" + scope + match.id} match={match} loadData={loadData} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/matchs"
@@ -200,21 +207,41 @@ export default function MatchDetailPage() {
         </div>
       )}
 
+      {match.status.code === "UPCOMING" && (
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <Prediction key={scope + match.id} match={match} />
+          <a className="velodrome-card flex items-center gap-3 rounded-2xl p-4 hover:border-[var(--accent)]" href="https://www.om.fr/fr/equipe/hommes/calendrier" target="_blank" rel="noopener noreferrer">
+            <Tv className="text-[var(--accent-bright)]" size={22} />
+            <div className="flex-1">
+              <h2 className="sport text-xl">Diffusion en France</h2>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">{match.channels?.join(" · ") || "Chaîne à confirmer"} · {dt.time} ({timeZone})</p>
+            </div>
+            <span className="text-xs font-medium text-[var(--accent-bright)]">OM.fr ↗</span>
+          </a>
+        </div>
+      )}
+
       {/* Tabs */}
       <Tabs<DetailTab>
         value={tab}
         onChange={setTab}
         items={[
-          { value: "timeline", label: "Résumé", count: match.events.length || undefined },
-          { value: "lineups", label: "Compositions" },
-          { value: "stats", label: "Statistiques" },
-          { value: "h2h", label: "H2H", count: match.h2h.matches.length || undefined },
+          { value: "timeline", label: match.status.isLive ? "Direct" : "Résumé", count: match.events.length || undefined },
+          { value: "lineups", label: "Compos" },
+          { value: "stats", label: "Stats" },
+          { value: "h2h", label: "Duels", count: match.h2h.matches.length || undefined },
         ]}
       />
 
       {/* Tab Content */}
       {tab === "timeline" && (
         <Card className="p-5">
+          {match.events.length > 0 && <div className="mb-5 flex items-center justify-between">
+            <h2 className="font-display">Fil du match</h2>
+            <button type="button" className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--accent-bright)]" onClick={() => setNewest(!newest)}>
+              {newest ? "Plus récents d’abord" : "Ordre chronologique"} ↕
+            </button>
+          </div>}
           {match.events.length === 0 ? (
             <EmptyState
               title="Aucun fait de jeu enregistré"
@@ -225,8 +252,8 @@ export default function MatchDetailPage() {
               }
             />
           ) : (
-            <ol className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:left-[26px] before:w-px before:bg-[var(--border-strong)]">
-              {match.events.map((ev) => (
+            <ol aria-live="polite" className="relative space-y-4 before:absolute before:top-2 before:bottom-2 before:left-[26px] before:w-px before:bg-[var(--border-strong)]">
+              {[...match.events].sort((a,b) => ((a.minute - b.minute) || ((a.extraMinute ?? 0) - (b.extraMinute ?? 0))) * (newest ? -1 : 1)).map((ev) => (
                 <li key={ev.id} className="relative flex items-start gap-4">
                   <div className="relative z-10 flex h-10 w-[54px] shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] text-xs font-bold tabular-nums text-[var(--text)]">
                     {ev.minute}
@@ -243,7 +270,7 @@ export default function MatchDetailPage() {
                           {ev.playerName}
                         </span>
                         <Badge variant={ev.isOm ? "azure" : "default"}>
-                          {ev.isOm ? "OM" : "Adv."}
+                          {ev.isOm ? "OM" : (match.isHome ? match.awayTeam : match.homeTeam).shortName}
                         </Badge>
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--text-muted)]">
@@ -329,7 +356,7 @@ export default function MatchDetailPage() {
                         {fmt(stat.awayValue)}
                       </span>
                     </div>
-                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)]">
+                    <div className="stat-track flex h-2 w-full overflow-hidden rounded-full bg-[var(--surface-elevated)]">
                       <div
                         className={cn(
                           "h-full transition-all",
@@ -391,7 +418,7 @@ export default function MatchDetailPage() {
                     className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs sm:text-sm"
                   >
                     <span className="w-24 shrink-0 tabular-nums text-[var(--text-muted)]">
-                      {hdt.dateShort}
+                      {hdt.dateShort} {hdt.isoDateLocal.slice(0, 4)}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-medium text-[var(--text)]">
                       {h.homeTeam.shortName}{" "}
@@ -409,5 +436,6 @@ export default function MatchDetailPage() {
         </Card>
       )}
     </div>
+    </SpoilerGate>
   );
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, CalendarPlus, MapPin } from "lucide-react";
+import { useFan } from "@/components/fan/FanProvider";
 import { Countdown } from "./Countdown";
 import { ShareMatchButton } from "./ShareMatchButton";
 import { TeamCrest } from "@/components/ui/primitives";
@@ -41,39 +42,42 @@ export function MatchHero({ match, timeZone, context }: {
   timeZone: string;
   context?: HeroMatchContext | null;
 }) {
+  const { prefs } = useFan();
   const dt = formatDateInTimeZone(match.dateUtc, timeZone);
   const { status, score } = match;
   const scheduled = status.code === "UPCOMING" && status.shortApiCode !== "TBD";
-  const label = scheduled ? "Prochain match" : status.code === "FINISHED" ? "Dernier match" : status.label;
+  const today = formatDateInTimeZone(new Date().toISOString(), timeZone).isoDateLocal === dt.isoDateLocal;
+  const label = scheduled ? (today ? "Jour de match" : "Prochain match") : status.code === "FINISHED" ? "Dernier match" : status.label;
   const hasScore = score.home !== null && score.away !== null && !scheduled;
 
   return (
-    <section className="fixture overflow-hidden rounded-[22px] border border-white/10 bg-[#07182c] text-center text-white">
+    <section data-live={status.isLive} className="fixture overflow-hidden rounded-[22px] border border-white/10 bg-[#07182c] text-center text-white">
       <div className="flex items-center justify-between gap-2 px-4 pt-3 sm:px-7 sm:pt-5">
         <h1 className="flex items-center gap-2 text-[11px] font-bold tracking-[.13em] uppercase sm:text-xs">
           <span className={`size-2 rounded-full ${status.isLive ? "bg-red-400" : "bg-sky-300"}`} />
           {label}
         </h1>
-        <ShareMatchButton match={match} timeZone={timeZone} variant="hero" />
+        {prefs.hidden ? <Link className="p-2 text-xs font-semibold text-sky-200" href="/mon-om">Sans spoiler</Link> :
+          <ShareMatchButton match={match} timeZone={timeZone} variant="hero" />}
       </div>
       <p className="mt-1 text-xs font-semibold tracking-wide text-sky-100 sm:-mt-7 sm:mx-auto sm:w-1/2 sm:text-sm">
         {match.competition.name} · {match.round}
       </p>
       <div className="mx-auto my-6 grid max-w-4xl grid-cols-[1fr_auto_1fr] items-start gap-1 px-2 sm:my-8 sm:grid-cols-3 sm:items-center">
-        <Club team={match.homeTeam} info={context?.home} />
+        <Club team={match.homeTeam} info={prefs.hidden ? undefined : context?.home} />
         <div className="flex flex-col items-center justify-center gap-1 sm:gap-2">
           <time dateTime={match.dateUtc} className="text-xs font-semibold capitalize sm:text-base">
             <span className="sm:hidden">{dt.weekday} {dt.dateShort}</span>
             <span className="hidden sm:inline">{dt.dateFull}</span>
           </time>
           <div className="sport text-[clamp(2rem,10vw,5rem)] leading-none tabular-nums" aria-live="polite">
-            {hasScore ? <>{score.home} <span className="text-sky-300">–</span> {score.away}</> :
+            {prefs.hidden && !scheduled ? "VS" : hasScore ? <>{score.home} <span className="text-sky-300">–</span> {score.away}</> :
               scheduled || status.isLive ? dt.time : "–"}
           </div>
           {scheduled && <Countdown key={match.dateUtc} targetIsoUtc={match.dateUtc} />}
-          {hasScore && <span className="text-sm">{status.label}</span>}
+          {!prefs.hidden && hasScore && !status.isLive && <span className="text-sm">{status.label}</span>}
         </div>
-        <Club team={match.awayTeam} info={context?.away} />
+        <Club team={match.awayTeam} info={prefs.hidden ? undefined : context?.away} />
       </div>
       <div className="flex flex-col items-center justify-between gap-3 border-t border-white/15 bg-[#041326]/75 px-3 py-4 backdrop-blur-md sm:px-7 md:flex-row">
         <p className="flex items-center gap-1.5 text-xs text-slate-100 sm:text-sm">

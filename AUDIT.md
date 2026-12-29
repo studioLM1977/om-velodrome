@@ -14,19 +14,39 @@ Base examinée sur GitHub : `studioLM1977/om-velodrome`, révision `b0cf1f4`. L
 | Moyenne | Après une recherche en erreur, un ancien résultat pouvait rester sélectionnable. | Annulation des demandes précédentes, message d’erreur, saisie sans accents, sigles des équipes, flèches et Entrée. |
 | Moyenne | Chaque changement de filtre du calendrier déclenchait une requête. Après une actualisation, les autres rubriques pouvaient aussi contourner leur cache. | Filtres locaux, chargement commun aux huit pages et annulation des requêtes obsolètes. Les matchs identifiés en direct ont un cache serveur de 60 secondes. |
 
-## Prochaines évolutions proposées
+## V2 · Suivre son OM
 
-1. **Fiabiliser le jour de match.** Tester le fournisseur choisi avant, pendant et après une rencontre. Vérifier le délai réel entre un but et son affichage, le passage du compte à rebours au direct et les quotas. Aujourd’hui, une page ouverte avant le coup d’envoi peut nécessiter un rafraîchissement pour détecter le début du match. C’est la priorité avant toute promesse d’alerte immédiate.
-2. **Proposer un mode sans spoiler.** Masquer le score, les buteurs et les indicateurs qui révèlent le résultat sur l’accueil, le calendrier, la recherche et la fiche. Prévoir un bouton « Révéler le score » par match. Conserver la préférence sur l’appareil.
-3. **Créer un espace « Mon OM ».** Épingler des joueurs, suivre leur temps de jeu, choisir ses compétitions et retrouver ses favoris sans créer de compte. Mesurer l’intérêt avant d’ajouter une synchronisation.
-4. **Ajouter des alertes à la carte.** Commencer par les compositions et le coup d’envoi. Prévoir un serveur d’envoi, un consentement explicite et un désabonnement facile. Désactiver les alertes de score en mode sans spoiler.
+- **Mon OM** regroupe les joueurs favoris, les pronostics et les réglages. Les favoris et pronostics sont séparés par saison et par fournisseur. Ils restent dans le navigateur. Le pronostic est modifiable jusqu’au coup d’envoi prévu.
+- **Mode sans spoiler** masque les scores et les indices sur l’accueil, dans la recherche et le calendrier. Les écrans contenant des résultats s’ouvrent après confirmation. Les alertes sont suspendues.
+- **Fiche de match** propose le terrain interactif, les événements dans les deux sens de lecture, les statistiques comparées et les confrontations. La diffusion dépend du [calendrier officiel](https://www.om.fr/fr/equipe/hommes/calendrier). Seule une correspondance des deux clubs et de l’horaire déclenche l’affichage des chaînes. La démo indique « Chaîne à confirmer ».
+- **Alertes** de coup d’envoi et de but sur l’accueil ou la fiche au premier plan. Alerte de composition sur la fiche. Les notifications système nécessitent l’accord de l’utilisateur et un navigateur compatible. Les alertes dépendent du fournisseur et de la fréquence d’actualisation.
+- **Club et actualités** proposent quatre parcours historiques autour de 1972, 1993, 2010 et 2018, les légendes, le palmarès et un filtre Mercato sur les dernières publications du club.
+
+## Priorités avant diffusion publique
+
+1. **Tester un match réel.** Contrôler le onze, les chaînes, le passage au direct, le délai d’affichage des buts et les quotas du fournisseur. Vérifier les droits de diffusion des photos, écussons et données.
+2. **Tester sur téléphone physique.** Vérifier l’installation, la reprise après mise en veille, le contraste en plein soleil et la lecture avec VoiceOver et TalkBack.
+3. **Étendre les alertes à l’application fermée.** Prévoir un service Web Push, une gestion du consentement par appareil, la révocation des abonnements et la prise en compte du mode sans spoiler côté serveur.
 
 ## Vérifications et limites
 
-- 44 tests unitaires avec Vitest. Vérification TypeScript et compilation Next.js. ESLint signale cinq avertissements existants liés aux images HTML.
-- Contrôles dans Chromium avec des largeurs de 320, 390, 768, 1024 et 1440 pixels. Parcours des six rubriques et des fiches de joueur et de match, thèmes, filtres, recherche, export iCalendar, changement de saison et réouverture de l’accueil hors connexion après mise en cache.
+- 47 tests unitaires avec Vitest. Vérification TypeScript et compilation Next.js. ESLint signale cinq avertissements existants liés aux images HTML.
+- Contrôles dans Chromium avec des largeurs de 320, 390, 768, 1024 et 1440 pixels. Parcours des rubriques et des fiches de joueur et de match, thèmes, filtres, recherche, export iCalendar, changement de saison et réouverture de l’accueil hors connexion après mise en cache. Parcours complémentaires de Mon OM, du terrain interactif et des archives, avec contrôle de la persistance des préférences.
 - Les données de démonstration sont fictives et couvrent des saisons prédéfinies. Le mode hors connexion dépend des contenus déjà téléchargés. L’installation sur iOS et Android physiques et les scores avec clés API restent à vérifier.
 - Pour conserver une courbe historique de classement, il faudra une source fournissant les positions par journée ou les résultats et décisions disciplinaires de toutes les équipes.
+
+## Sources visuelles de la démonstration
+
+Les portraits de 19 joueurs sur 23 sont référencés auprès de l’OM (Sanity), d’ESPN et de Wikimedia Commons. Les autres cartes affichent le numéro et les initiales. Les écussons d’équipes adverses proviennent notamment d’API-Sports. Les images distantes dépendent de la disponibilité de ces services. Les photos ci-dessous sont affichées dans un cadre carré, avec les crédits également accessibles sur la fiche du joueur.
+
+- [Lirola](https://commons.wikimedia.org/wiki/File:Lens_-_Marseille_%2803-02-2021%29_39.jpg) · Supporterhéninois · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Rabiot](https://commons.wikimedia.org/wiki/File:Adrien_Rabiot_France_v_Senegal_16_June_2026-371_%28cropped%29.jpg) · Bryan Berlin · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Brassier](https://commons.wikimedia.org/wiki/File:Brassier_asse_om_2425.png) · Paté kroute · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Merlin](https://commons.wikimedia.org/wiki/File:Merlin_asse_om_2425_cdf.png) · Paté kroute · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Balerdi](https://commons.wikimedia.org/wiki/File:Balerdi_asse_om_2425.png) · Paté kroute · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Nadir](https://commons.wikimedia.org/wiki/File:Nadir_asse_om_2425.png) · Paté kroute · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Rongier](https://commons.wikimedia.org/wiki/File:Rongier_asse_om_2425.png) · Paté kroute · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- [Greenwood](https://commons.wikimedia.org/wiki/File:Mason_Greenwood_Fenerbah%C3%A7e_20260717_%281%29_%28cropped%29.jpg) · Zafer · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## Reproduire les contrôles
 

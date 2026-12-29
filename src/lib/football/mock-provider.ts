@@ -110,6 +110,15 @@ const CUP_OPPONENTS: TeamRef[] = [
   { id: 103, name: "EA Guingamp", shortName: "EAG", primaryColor: "#DC2626", secondaryColor: "#111827" },
 ];
 
+// Demo IDs are internal. Use only verified equivalents from the provider.
+const badgeIds: Record<number, number | null> = {
+  103: 98, 109: 1304, 536: 548, 611: 645, 558: null, 604: null,
+};
+for (const team of [...L1_TEAMS, ...EU_TEAMS, ...CUP_OPPONENTS]) {
+  const id = team.id in badgeIds ? badgeIds[team.id] : team.id;
+  if (!team.isOm && id) team.logo = `https://media.api-sports.io/football/teams/${id}.png`;
+}
+
 function getTeam(id: number): TeamRef {
   return (
     L1_TEAMS.find((t) => t.id === id) ??
@@ -155,6 +164,28 @@ export function getDemoCompetitions(): CompetitionMeta[] {
 export function getDemoAvailableSeasons(): number[] {
   return [2026, 2025];
 }
+
+const demoPhotos: Record<number, string> = {
+  1001: "https://a.espncdn.com/i/headshots/soccer/players/full/167192.png",
+  1002: "https://cdn.sanity.io/images/2omis1jj/production/3239b98c60d1a0fb34b6000aa0c67b575dc2d05d-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1003: "https://cdn.sanity.io/images/2omis1jj/production/694d3685f4b659af00b0112da8ec57b23a11b17c-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1011: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fa/Balerdi_asse_om_2425.png/330px-Balerdi_asse_om_2425.png",
+  1012: "https://a.espncdn.com/i/headshots/soccer/players/full/216420.png",
+  1013: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Merlin_asse_om_2425_cdf.png/330px-Merlin_asse_om_2425_cdf.png",
+  1014: "https://cdn.sanity.io/images/2omis1jj/production/7effddc18465ec1a43fcc21b3271874dab1e2a85-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1015: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/39/Brassier_asse_om_2425.png/330px-Brassier_asse_om_2425.png",
+  1016: "https://cdn.sanity.io/images/2omis1jj/production/c45ad07aaa63872b7452dd9a23fa0bbadd9803f4-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1017: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Lens_-_Marseille_%2803-02-2021%29_39.jpg/330px-Lens_-_Marseille_%2803-02-2021%29_39.jpg",
+  1021: "https://cdn.sanity.io/images/2omis1jj/production/ed7545b9620e329c542e713972c141b6eb589b16-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1022: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a5/Adrien_Rabiot_France_v_Senegal_16_June_2026-371_%28cropped%29.jpg/330px-Adrien_Rabiot_France_v_Senegal_16_June_2026-371_%28cropped%29.jpg",
+  1023: "https://cdn.sanity.io/images/2omis1jj/production/ef3ed4a885d7bd7e16e687531ad1b55f9488a629-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1024: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/Rongier_asse_om_2425.png/330px-Rongier_asse_om_2425.png",
+  1025: "https://cdn.sanity.io/images/2omis1jj/production/f9d75eeabf1f2b9a6aecda3123edcc6ec6f1dc08-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1026: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Nadir_asse_om_2425.png/330px-Nadir_asse_om_2425.png",
+  1031: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Mason_Greenwood_Fenerbah%C3%A7e_20260717_%281%29_%28cropped%29.jpg/330px-Mason_Greenwood_Fenerbah%C3%A7e_20260717_%281%29_%28cropped%29.jpg",
+  1032: "https://cdn.sanity.io/images/2omis1jj/production/f397e896a19b9b6e17b6e6956975ec292a57f11c-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+  1034: "https://cdn.sanity.io/images/2omis1jj/production/aa4cecf2acf99f9f8b80d32cfe4f3c3ba5a2e680-700x970.jpg?w=320&h=400&fit=crop&auto=format&q=85",
+};
 
 interface DemoPlayerSeed {
   id: number;
@@ -320,7 +351,7 @@ function buildPlayers(season: number): PlayerSummary[] {
       nationality: seed.nationality,
       age: seed.age - (season === 2025 ? 1 : 0),
       height: seed.height,
-      photo: null,
+      photo: demoPhotos[seed.id] ?? null,
       preferredFoot: seed.foot,
       totals: {
         appearances: byComp.reduce((a, c) => a + c.appearances, 0),
@@ -661,7 +692,7 @@ function buildOmLineup(isCdf = false): TeamLineup {
       ];
 
   const substitutes: LineupPlayer[] = [
-    { id: 1002, name: isCdf ? "G. Rulli" : "J. de Lange", number: isCdf ? 1 : 12, position: "Goalkeeper" },
+    { id: isCdf ? 1001 : 1002, name: isCdf ? "G. Rulli" : "J. de Lange", number: isCdf ? 1 : 12, position: "Goalkeeper" },
     { id: 1023, name: "G. Kondogbia", number: 19, position: "Midfielder" },
     { id: 1024, name: "V. Rongier", number: 21, position: "Midfielder" },
     { id: 1034, name: "N. Maupay", number: 8, position: "Attacker", events: ["sub_in"] },
@@ -675,7 +706,7 @@ function buildOmLineup(isCdf = false): TeamLineup {
     formation: "4-2-3-1",
     coach: "Roberto De Zerbi",
     startXI,
-    substitutes,
+    substitutes: substitutes.filter(sub => !startXI.some(p => p.id === sub.id)),
   };
 }
 

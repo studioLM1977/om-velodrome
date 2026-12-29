@@ -2,6 +2,7 @@
 
 import React, { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { FavoriteButton, useFan } from "@/components/fan/FanProvider";
 import { useFootballData } from "@/components/layout/useFootballData";
 import {
   Badge,
@@ -30,6 +31,8 @@ const POSITION_GROUPS: Array<{ key: PlayerPositionGroup; label: string }> = [
 export default function EffectifPage() {
   const { envelope, loading, error, loadData, season } = useFootballData<PlayerSummary[]>("squad");
 
+  const { prefs, scope } = useFan();
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [competition, setCompetition] = useState<CompetitionKey | "all">("all");
   const [sortBy, setSortBy] = useState<SortKey>("minutes");
 
@@ -108,7 +111,7 @@ export default function EffectifPage() {
             Effectif &amp; Joueurs
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Saison {season}-{season + 1} · Cliquez sur un joueur pour ouvrir sa fiche et le comparateur radar
+            Saison {season}-{season + 1} · Fiches, favoris et comparateur
           </p>
         </div>
 
@@ -119,6 +122,7 @@ export default function EffectifPage() {
 
       {/* Filters */}
       <Card className="p-4">
+        <button className="mb-3 rounded-xl bg-[var(--accent-soft)] p-2 text-sm aria-pressed:text-[var(--gold)]" onClick={() => setFavoritesOnly(!favoritesOnly)} aria-pressed={favoritesOnly}>★ Mes favoris</button>
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -178,9 +182,12 @@ export default function EffectifPage() {
         />
       ) : (
         <div className="space-y-8">
+          {favoritesOnly && !enrichedPlayers.some(({player}) => prefs.favorites[scope + player.id]) && (
+            <p className="text-sm text-[var(--text-muted)]">Aucun favori pour cette saison. Sélectionnez une étoile dans l’effectif.</p>
+          )}
           {POSITION_GROUPS.map((group) => {
             const list = enrichedPlayers
-              .filter((item) => item.player.position === group.key)
+              .filter(({player}) => player.position === group.key && (!favoritesOnly || prefs.favorites[scope + player.id]))
               .sort(sortFn);
             if (list.length === 0) return null;
 
@@ -197,75 +204,32 @@ export default function EffectifPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {list.map(({ player, stat }) => (
-                    <Link key={player.id} href={`/effectif/${player.id}`}>
-                      <Card className="group h-full p-4 transition-all hover:border-[var(--accent)]/45">
-                        <div className="flex items-start gap-3.5">
-                          <PlayerAvatar
-                            name={player.name}
-                            number={player.number}
-                            photo={player.photo}
-                            size={56}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="truncate font-display text-base font-semibold text-[var(--text)] group-hover:text-[var(--accent-bright)]">
-                                  {player.name}
-                                </p>
-                                <p className="truncate text-xs text-[var(--text-muted)]">
-                                  {player.positionLabel} · {player.nationality}
-                                </p>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-1.5">
-                                {player.number > 0 && (
-                                  <span className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-1.5 py-0.5 font-display text-[11px] font-bold tabular-nums text-[var(--accent-bright)]">
-                                    #{player.number}
-                                  </span>
-                                )}
-                                {stat.rating !== null && (
-                                  <span className="rounded-lg bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-bold tabular-nums text-[var(--accent-bright)]">
-                                    {stat.rating.toFixed(1)}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="mt-3 grid grid-cols-4 gap-1.5 border-t border-[var(--border)] pt-2.5 text-center">
-                              <div>
-                                <p className="font-display text-sm font-bold tabular-nums text-[var(--text)]">
-                                  {stat.minutes > 0 ? `${stat.minutes}'` : stat.appearances}
-                                </p>
-                                <p className="text-[10px] text-[var(--text-subtle)]">
-                                  {stat.minutes > 0 ? "Min" : "MJ"}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="font-display text-sm font-bold tabular-nums text-[var(--text)]">
-                                  {player.position === "Goalkeeper"
-                                    ? (stat.cleanSheets ?? 0)
-                                    : stat.goals}
-                                </p>
-                                <p className="text-[10px] text-[var(--text-subtle)]">
-                                  {player.position === "Goalkeeper" ? "CS" : "Buts"}
-                                </p>
-                              </div>
-                              <div>
-                                <p className="font-display text-sm font-bold tabular-nums text-[var(--text)]">
-                                  {stat.assists}
-                                </p>
-                                <p className="text-[10px] text-[var(--text-subtle)]">Passes</p>
-                              </div>
-                              <div>
-                                <p className="font-display text-sm font-bold tabular-nums text-[var(--text)]">
-                                  {stat.yellowCards}/{stat.redCards}
-                                </p>
-                                <p className="text-[10px] text-[var(--text-subtle)]">J/R</p>
-                              </div>
-                            </div>
+                    <article key={player.id} className="player-card relative overflow-hidden rounded-2xl border border-[var(--border)]">
+                      <Link href={`/effectif/${player.id}`} className="block rounded-2xl focus-visible:outline-offset-[-3px]">
+                        <div className="flex items-center gap-4 p-4 pr-14 text-white">
+                          <PlayerAvatar name={player.name} number={player.number} photo={player.photo} size={86} />
+                          <div className="min-w-0">
+                            <p className="sport text-lg text-sky-300">{player.number > 0 && `N° ${player.number}`} {stat.rating !== null && <span className="ml-1 text-amber-200">· {stat.rating.toFixed(1)}</span>}</p>
+                            <h3 className="sport my-1 text-[25px] [overflow-wrap:anywhere]">{player.name}</h3>
+                            <p className="text-xs text-slate-200">{player.positionLabel} · {player.nationality}</p>
                           </div>
                         </div>
-                      </Card>
-                    </Link>
+                        <dl className="grid grid-cols-4 divide-x divide-[var(--border)] bg-[var(--surface)] py-3 text-center">
+                          {[
+                            ["Minutes", stat.minutes],
+                            [player.position === "Goalkeeper" ? "Invinc." : "Buts", player.position === "Goalkeeper" ? stat.cleanSheets ?? "—" : stat.goals],
+                            ["Passes", stat.assists],
+                            ["Jaunes", stat.yellowCards],
+                          ].map(([label, amount]) => (
+                            <div key={label} className="flex flex-col-reverse">
+                              <dt className="text-[11px] text-[var(--text-muted)]">{label}</dt>
+                              <dd className="font-bold tabular-nums">{amount}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </Link>
+                      <div className="absolute top-2 right-2"><FavoriteButton player={player} /></div>
+                    </article>
                   ))}
                 </div>
               </section>

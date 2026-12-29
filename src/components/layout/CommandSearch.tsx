@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Search, User, ArrowRight, X } from "lucide-react";
+import { useFan } from "@/components/fan/FanProvider";
 import { useAppContext } from "./AppProvider";
 import type { SearchResultItem } from "@/lib/football/types";
 
@@ -12,6 +13,7 @@ export function CommandSearch() {
 }
 
 function SearchDialog({ season }: { season: number }) {
+  const { prefs } = useFan();
   const { setSearchOpen } = useAppContext();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -146,10 +148,10 @@ function SearchDialog({ season }: { season: number }) {
                           {item.title}
                         </p>
                         <p className="truncate text-xs text-[var(--text-muted)]">
-                          {item.subtitle}
+                          {prefs.hidden && item.type === "player" ? item.badge : item.subtitle}
                         </p>
                       </div>
-                      {item.badge && (
+                      {item.badge && !prefs.hidden && (
                         <span className="tabular-nums shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
                           {item.badge}
                         </span>

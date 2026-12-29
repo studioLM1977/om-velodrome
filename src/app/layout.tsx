@@ -1,3 +1,4 @@
+import { FanProvider } from "@/components/fan/FanProvider";
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource/barlow-condensed/700.css";
@@ -60,7 +61,7 @@ export default function RootLayout({
       </head>
       <body className="antialiased">
         <AppProvider>
-          <AppShell>{children}</AppShell>
+          <FanProvider><AppShell>{children}</AppShell></FanProvider>
         </AppProvider>
       </body>
     </html>

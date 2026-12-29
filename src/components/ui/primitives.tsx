@@ -391,37 +391,21 @@ export function PlayerAvatar({
   photo?: string | null;
   size?: number;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const failed = Boolean(photo && failedUrl === photo);
-
-  if (photo && !failed) {
-    return (
-      <img
-        src={photo}
-        alt={name}
-        width={size}
-        height={size}
-        loading="lazy"
-        decoding="async"
-        onError={() => setFailedUrl(photo)}
-        className="shrink-0 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] object-cover object-top"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const loaded = Boolean(photo && photo === loadedUrl);
 
   return (
     <div
-      className="flex shrink-0 flex-col items-center justify-center rounded-2xl border border-[var(--accent)]/25 bg-gradient-to-br from-[#0D213D] to-[#071224] text-white"
+      className="relative flex shrink-0 overflow-hidden flex-col items-center justify-center rounded-2xl border border-[var(--accent)]/25 bg-gradient-to-br from-[#0D213D] to-[#071224] text-white"
       style={{ width: size, height: size }}
     >
-      <span
+      <span aria-hidden={loaded}
         className="font-display font-bold tabular-nums leading-none text-[#2FAEE0]"
         style={{ fontSize: Math.round(size * 0.36) }}
       >
         {number > 0 ? number : "•"}
       </span>
-      <span
+      <span aria-hidden={loaded}
         className="mt-0.5 font-medium tracking-wider text-white/70 uppercase"
         style={{ fontSize: Math.max(8, Math.round(size * 0.14)) }}
       >
@@ -431,6 +415,23 @@ export function PlayerAvatar({
           .join("")
           .slice(0, 2)}
       </span>
+      {photo && (
+        <img
+          key={photo}
+          src={photo}
+          alt={name}
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoadedUrl(photo)}
+          onError={() => setLoadedUrl(null)}
+          className={cn(
+            "absolute inset-0 size-full bg-[var(--surface-elevated)] object-cover object-top motion-safe:transition-opacity",
+            loaded ? "opacity-100" : "opacity-0",
+          )}
+        />
+      )}
     </div>
   );
 }

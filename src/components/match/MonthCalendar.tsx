@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDateInTimeZone } from "@/lib/football/dates";
 import type { MatchSummary } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
+import { useFan } from "@/components/fan/FanProvider";
 import { TeamCrest } from "@/components/ui/primitives";
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -17,6 +18,7 @@ export function MonthCalendar({
   matches: MatchSummary[];
   timeZone: string;
 }) {
+  const { prefs } = useFan();
   const initialMonth = useMemo(() => {
     const upcoming = matches.find((m) => m.status.code === "UPCOMING");
     const ref = upcoming ?? matches[matches.length - 1];
@@ -126,7 +128,7 @@ export function MonthCalendar({
                     {dayMatches.map((m) => {
                       const opp = m.isHome ? m.awayTeam : m.homeTeam;
                       const dt = formatDateInTimeZone(m.dateUtc, timeZone);
-                      const bg =
+                      const bg = prefs.hidden ? "border-[var(--border)] bg-[var(--accent-soft)]" :
                         m.omOutcome === "W"
                           ? "border-[var(--win)]/35 bg-[var(--win-soft)]"
                           : m.omOutcome === "D"
@@ -151,7 +153,7 @@ export function MonthCalendar({
                             </span>
                             <span className="shrink-0 tabular-nums text-[var(--text-muted)]">
                               {m.score.home !== null && m.score.away !== null
-                                ? `${m.score.home}-${m.score.away}`
+                                ? prefs.hidden ? "••" : `${m.score.home}-${m.score.away}`
                                 : dt.time}
                             </span>
                           </div>

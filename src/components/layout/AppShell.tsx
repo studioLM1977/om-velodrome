@@ -8,6 +8,8 @@ import {
   CalendarDays,
   Home,
   WifiOff,
+  Star,
+  EyeOff,
   Moon,
   RefreshCw,
   Search,
@@ -16,6 +18,7 @@ import {
   Trophy,
   Users,
 } from "lucide-react";
+import { SpoilerGate, useFan } from "@/components/fan/FanProvider";
 import { useAppContext } from "./AppProvider";
 import { CommandSearch } from "./CommandSearch";
 import { InstallPwaPrompt } from "./InstallPwaPrompt";
@@ -46,6 +49,7 @@ const OM_BRAND_TEAM = {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { prefs, ready } = useFan();
   const {
     theme,
     toggleTheme,
@@ -147,12 +151,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </>}
           </span>
           {offline && demo && <span>Démo</span>}
-          <span>{relativeLabel}</span>
+          <div className="flex items-center gap-4">
+            <span className="hidden sm:inline">{relativeLabel}</span>
+            <Link href="/mon-om" aria-current={pathname === "/mon-om" ? "page" : undefined} className="inline-flex items-center gap-1.5 py-1 font-semibold text-[var(--accent-bright)]">
+              {prefs.hidden ? <EyeOff size={15} /> : <Star size={15} />} Mon OM
+            </Link>
+          </div>
         </div>
         {notice && <p className="mb-4 rounded-lg bg-[var(--gold-soft)] p-3 text-sm">
           {demo ? "Le service de scores est indisponible. Les résultats affichés sont fictifs." : notice}
         </p>}
-        {children}
+        {ready && (["/classements", "/stats", "/club"].includes(pathname) || pathname.startsWith("/effectif") ?
+          <SpoilerGate key={pathname}>{children}</SpoilerGate> : children)}
         <InstallPwaPrompt />
       </main>
       <nav aria-label="Navigation mobile" className="velodrome-glass pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t lg:hidden">

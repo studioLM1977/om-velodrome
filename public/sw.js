@@ -1,4 +1,4 @@
-const CACHE_VERSION = "om-velodrome-v3";
+const CACHE_VERSION = "om-velodrome-v4";
 const SHELL_ASSETS = [
   "/",
   "/matchs",
@@ -6,6 +6,7 @@ const SHELL_ASSETS = [
   "/effectif",
   "/stats",
   "/club",
+  "/mon-om",
   "/manifest.webmanifest",
   "/velodrome.webp",
   "/icons/om-logo-2026.svg",
@@ -94,4 +95,12 @@ self.addEventListener("fetch", (event) => {
         );
       }),
   );
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const id = event.notification.data?.id;
+  if (Number.isSafeInteger(id) && id > 0) {
+    event.waitUntil(self.clients.openWindow("/matchs/" + id));
+  }
 });

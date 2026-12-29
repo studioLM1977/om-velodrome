@@ -180,3 +180,45 @@ button:not(:disabled), select { cursor: pointer; }
   .compact-table th:nth-child(3) { width: 2rem; }
   .compact-table th:nth-child(9), .compact-table th:nth-child(10) { width: 2.6rem; }
 }
+
+.fan-action {
+  min-height: 44px;
+  padding: .65rem 1rem;
+  font-size: .85rem;
+  font-weight: 700;
+  border-radius: .75rem;
+  background: #71d5ff;
+  color: #04152b;
+}
+.fan-action:hover { background: #a7e7ff; }
+
+.player-card {
+  background:
+    linear-gradient(118deg, transparent 64%, #54c9ff12 64% 68%, transparent 68% 71%, #54c9ff0e 71% 75%, transparent 75%),
+    radial-gradient(ellipse at 2% 12%, #0074a6, transparent 55%),
+    linear-gradient(118deg,#113755,#08162d 70%,#12365e);
+  box-shadow: var(--shadow-card);
+}
+.player-card img { object-position: center 18%; background-color: #083252; }
+.player-card h1.font-display { font-size: clamp(2.5rem,5vw,4.4rem); }
+@media (hover:hover) {
+  article.player-card { transition: transform .24s, border-color .2s; }
+  article.player-card:hover { transform: translateY(-3px); border-color: var(--accent-bright); }
+}
+
+.fixture[data-live="true"] { border-color: #fa657f; }
+@keyframes fill-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes enter-section { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .stat-track > div { animation: fill-bar .6s cubic-bezier(.2,.8,.25,1) both; transform-origin: left; }
+  .stat-track > div + div { transform-origin: right; }
+  main > .space-y-5, .fixture, [role=tablist] + .velodrome-card {
+    animation: enter-section .28s ease-out both;
+  }
+}
+.pitch {
+  background:
+    repeating-linear-gradient(0deg,#ffffff06 0 5%,#00000006 5% 10%),
+    radial-gradient(ellipse at center,#176a58,#073d38);
+  box-shadow: inset 0 0 40px #021d2c75;
+}

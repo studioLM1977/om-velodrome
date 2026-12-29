@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Calendar, CalendarPlus, List, MapPin } from "lucide-react";
 import { useFootballData } from "@/components/layout/useFootballData";
+import { useFan } from "@/components/fan/FanProvider";
 import { MonthCalendar } from "@/components/match/MonthCalendar";
 import {
   Badge,
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 export default function MatchsPage() {
   const { envelope, loading, error, loadData, season, timeZone } = useFootballData<MatchSummary[]>("matches");
 
+  const { prefs } = useFan();
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
   const [competition, setCompetition] = useState<CompetitionKey | "all">("all");
   const [venue, setVenue] = useState<"all" | "home" | "away">("all");
@@ -251,7 +253,7 @@ export default function MatchsPage() {
                           </div>
 
                           <div className="min-w-[68px] text-center">
-                            {hasScore ? (
+                            {prefs.hidden && (hasScore || m.status.isLive) ? <Badge>Masqué</Badge> : hasScore ? (
                               <span className="font-display inline-flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1 text-sm font-bold tabular-nums text-[var(--text)]">
                                 {m.score.home} - {m.score.away}
                               </span>
@@ -286,7 +288,7 @@ export default function MatchsPage() {
                           {m.venue}
                         </span>
                         <div className="flex items-center gap-2">
-                          {m.omOutcome && <OmOutcomePill outcome={m.omOutcome} />}
+                          {!prefs.hidden && m.omOutcome && <OmOutcomePill outcome={m.omOutcome} />}
                           <a
                             href={`/api/om/matches/${m.id}/ics?season=${m.season}`}
                             title="Ajouter au calendrier (.ics)"
