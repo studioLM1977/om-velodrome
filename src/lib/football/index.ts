@@ -821,7 +821,7 @@ export async function searchAll(
     .map((p) => ({
       id: `pl-${p.id}`,
       type: "player",
-      title: `${p.name} (#${p.number})`,
+      title: p.number > 0 ? `${p.name} (#${p.number})` : p.name,
       subtitle: `${p.positionLabel} · ${p.totals.goals} buts, ${p.totals.assists} passes`,
       href: `/effectif/${p.id}`,
       badge: p.positionLabel,

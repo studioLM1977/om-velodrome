@@ -106,7 +106,8 @@ export default function PlayerDetailPage() {
                 {player.positionLabel}
               </Badge>
               <span className="text-xs text-slate-300">
-                #{player.number} · {player.nationality}
+                {player.number > 0 ? `#${player.number} · ` : ""}
+                {player.nationality}
               </span>
             </div>
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
@@ -174,7 +175,7 @@ export default function PlayerDetailPage() {
                     {c.appearances}
                   </td>
                   <td className="py-3 text-center tabular-nums text-[var(--text-muted)]">
-                    {c.minutes}&apos;
+                    {c.minutes > 0 ? `${c.minutes}'` : "—"}
                   </td>
                   <td className="py-3 text-center font-semibold tabular-nums text-[var(--text)]">
                     {c.goals}

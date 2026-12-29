@@ -126,7 +126,13 @@ export default function EffectifPage() {
           );
         case "minutes":
         default:
-          return b.stat.minutes - a.stat.minutes;
+          return (
+            b.stat.minutes - a.stat.minutes ||
+            b.stat.goals - a.stat.goals ||
+            b.stat.assists - a.stat.assists ||
+            b.stat.appearances - a.stat.appearances ||
+            a.player.name.localeCompare(b.player.name, "fr")
+          );
       }
     },
     [sortBy],
@@ -258,9 +264,11 @@ export default function EffectifPage() {
                             <div className="mt-3 grid grid-cols-4 gap-1.5 border-t border-[var(--border)] pt-2.5 text-center">
                               <div>
                                 <p className="font-display text-sm font-bold tabular-nums text-[var(--text)]">
-                                  {stat.minutes}&apos;
+                                  {stat.minutes > 0 ? `${stat.minutes}'` : stat.appearances}
                                 </p>
-                                <p className="text-[10px] text-[var(--text-subtle)]">Min</p>
+                                <p className="text-[10px] text-[var(--text-subtle)]">
+                                  {stat.minutes > 0 ? "Min" : "MJ"}
+                                </p>
                               </div>
                               <div>
                                 <p className="font-display text-sm font-bold tabular-nums text-[var(--text)]">

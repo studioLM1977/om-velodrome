@@ -198,7 +198,14 @@ export default function StatsPage() {
           <p className="mb-4 text-xs text-[var(--text-muted)]">
             Moments forts offensifs et périodes de vigilance défensive.
           </p>
-          <GoalTimingChart data={data.goalTiming} />
+          {data.goalTiming.some((b) => b.scored > 0 || b.conceded > 0) ? (
+            <GoalTimingChart data={data.goalTiming} />
+          ) : (
+            <EmptyState
+              title="Détail minute par minute indisponible"
+              description="La source de données active ne fournit pas le minutage détaillé des buts sur son plan actuel."
+            />
+          )}
         </Card>
       </div>
 
@@ -220,7 +227,12 @@ export default function StatsPage() {
         {[
           { title: "Meilleurs buteurs", items: data.topScorers, metric: (p: (typeof data.topScorers)[number]) => `${p.totals.goals}` },
           { title: "Meilleurs passeurs", items: data.topAssists, metric: (p: (typeof data.topAssists)[number]) => `${p.totals.assists}` },
-          { title: "Les plus utilisés", items: data.mostPlayed, metric: (p: (typeof data.mostPlayed)[number]) => `${p.totals.minutes}'` },
+          {
+            title: "Les plus utilisés",
+            items: data.mostPlayed,
+            metric: (p: (typeof data.mostPlayed)[number]) =>
+              p.totals.minutes > 0 ? `${p.totals.minutes}'` : `${p.totals.appearances} MJ`,
+          },
         ].map((board) => (
           <Card key={board.title} className="min-w-0">
             <CardHeader>
