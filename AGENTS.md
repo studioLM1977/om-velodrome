@@ -1,17 +1,37 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# AGENTS.md — OM : Nuit du Vélodrome
 
-## This is NOT the Next.js you know
+Application web PWA dédiée à l'Olympique de Marseille (Next.js App Router, TypeScript strict, Tailwind CSS v4, Recharts, Framer Motion, Lucide).
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+## Architecture
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+- `src/app/` : Pages App Router (`/`, `/matchs`, `/matchs/[id]`, `/classements`, `/effectif`, `/effectif/[id]`, `/stats`, `/club`), `manifest.ts` et Route Handlers serveur `/api/om/*`.
+- `src/lib/football/` : Couche d'abstraction fournisseur strictement côté serveur :
+  - `types.ts` — schéma canonique indépendant de l'API externe.
+  - `config.ts` — résolution dynamique de la saison et des compétitions (`OM_TEAM_ID=81`).
+  - `cache.ts` — cache mémoire TTL adaptatif (`60s` live, `30min` matchs, `1h` classements, `6h` effectif/stats/club), déduplication des appels en vol et cooldown de rafraîchissement manuel.
+  - `dates.ts` — stockage UTC ISO 8601, affichage fuseau local (`Europe/Paris` par défaut), normalisation des statuts de match.
+  - `ics.ts` — génération iCalendar (RFC 5545) unitaire ou saison.
+  - `analytics.ts` — tri de classements, forme récente, split CEPAC Vélodrome vs Extérieur, buts par tranche de 15 min.
+  - `api-football.ts` — adaptateur API-Football v3 (tolérant aux champs absents/null).
+  - `mock-provider.ts` — mode démo réaliste complet activé automatiquement si `FOOTBALL_API_KEY` est absente.
+  - `index.ts` — façade serveur unifiée.
+- `src/components/` : primitives UI (`ui/`), shell responsive (`layout/`), et modules fonctionnels (`match/`, `standings/`, `squad/`, `stats/`).
+- `public/sw.js` & `public/icons/` : Service Worker *network-first / cache-fallback* et icônes PWA.
 
-<!-- END:nextjs-agent-rules -->
+## Commandes
 
-<!-- BEGIN:nextjs-agent-upgrade -->
+```bash
+npm run dev        # Serveur de développement
+npm run typecheck  # Vérification TypeScript (tsc --noEmit)
+npm run lint       # Lint ESLint
+npm test           # Tests unitaires Vitest
+npm run build      # Build de production (fonctionne sans clé API)
+npm run start      # Serveur de production
+```
 
-## Next.js upgrade reminders
+## Règles de sécurité
 
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->
+- `FOOTBALL_API_KEY` est lue **exclusivement** côté serveur (`src/lib/football/` et `/api/om/*`).
+- Ne jamais utiliser de préfixe `NEXT_PUBLIC_` pour une clé API ou un secret.
+- Ne jamais committer `.env.local` (garder `.env.example` documenté et versionné).
+- Les composants client ne consomment que `/api/om/*` et ne contactent jamais directement API-Football.

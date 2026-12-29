@@ -1,0 +1,26 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getMatchDetailEnvelope } from "@/lib/football";
+import { parseSeasonParam } from "@/lib/football/config";
+
+export async function GET(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  try {
+    const { id } = await context.params;
+    const matchId = Number.parseInt(id, 10);
+    if (Number.isNaN(matchId) || matchId <= 0) {
+      return NextResponse.json({ error: "Identifiant de match invalide" }, { status: 400 });
+    }
+    const season = parseSeasonParam(req.nextUrl.searchParams.get("season"));
+    const refresh = req.nextUrl.searchParams.get("refresh") === "1";
+    const env = await getMatchDetailEnvelope(matchId, season, refresh);
+    if (!env.data) {
+      return NextResponse.json({ error: "Match introuvable" }, { status: 404 });
+    }
+    return NextResponse.json(env, { headers: { "Cache-Control": "no-store" } });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Erreur interne";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}
