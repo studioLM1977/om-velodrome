@@ -253,6 +253,14 @@ function makeEnvelope<T>(
   };
 }
 
+function fixturesTtl(matches: MatchSummary[]) {
+  return matches.some(m => m.status.isLive) ? TTL_LIVE_MS : TTL_MATCHES_MS;
+}
+
+function detailTtl(match: MatchDetail | null) {
+  return match?.status.isLive ? TTL_LIVE_MS : TTL_MATCHES_MS;
+}
+
 export async function getMatchesEnvelope(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
@@ -280,23 +288,15 @@ export async function getMatchesEnvelope(
       const cached = await getOrSetCache(
         `fd:matches:${targetSeason}`,
         () => fetchFdMatches(targetSeason, forceRefresh),
-        { ttlMs: TTL_MATCHES_MS, forceRefresh },
+        { ttlMs: fixturesTtl, forceRefresh },
       );
-      const hasLive = cached.value.some((m) => m.status.isLive);
-      const liveAdjusted = hasLive
-        ? await getOrSetCache(
-            `fd:matches-live:${targetSeason}`,
-            () => fetchFdMatches(targetSeason, forceRefresh),
-            { ttlMs: TTL_LIVE_MS, forceRefresh },
-          )
-        : cached;
       return makeEnvelope(
-        liveAdjusted.value,
-        liveAdjusted.updatedAt,
+        cached.value,
+        cached.updatedAt,
         ctx,
         targetSeason,
-        liveAdjusted.value.some((m) => m.status.isLive),
-        liveAdjusted.stale,
+        cached.value.some((m) => m.status.isLive),
+        cached.stale,
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Erreur football-data.org";
@@ -310,18 +310,11 @@ export async function getMatchesEnvelope(
     }
   }
 
-  const loadForSeason = async (s: number, refreshFlag: boolean) => {
-    const cached = await getOrSetCache(
+  const loadForSeason = (s: number, refreshFlag: boolean) => {
+    return getOrSetCache(
       `api:matches:${s}`,
       () => fetchApiMatches(s),
-      { ttlMs: TTL_MATCHES_MS, forceRefresh: refreshFlag },
-    );
-    const hasLive = cached.value.some((m) => m.status.isLive);
-    if (!hasLive) return cached;
-    return getOrSetCache(
-      `api:matches-live:${s}`,
-      () => fetchApiMatches(s),
-      { ttlMs: TTL_LIVE_MS, forceRefresh: refreshFlag },
+      { ttlMs: fixturesTtl, forceRefresh: refreshFlag },
     );
   };
 
@@ -400,7 +393,7 @@ export async function getMatchDetailEnvelope(
       const cached = await getOrSetCache(
         `fd:match:${matchId}`,
         () => fetchFdMatchDetail(matchId, targetSeason, forceRefresh),
-        { ttlMs: TTL_MATCHES_MS, forceRefresh },
+        { ttlMs: detailTtl, forceRefresh },
       );
       return makeEnvelope(
         cached.value,
@@ -427,7 +420,7 @@ export async function getMatchDetailEnvelope(
     const cached = await getOrSetCache(
       `api:match:${matchId}`,
       () => fetchApiMatchDetail(matchId),
-      { ttlMs: TTL_LIVE_MS, forceRefresh },
+      { ttlMs: detailTtl, forceRefresh },
     );
     return makeEnvelope(
       cached.value,
@@ -715,18 +708,13 @@ export async function getOverviewEnvelope(
 ): Promise<DataEnvelope<OverviewData>> {
   const matchesEnv = await getMatchesEnvelope(season, forceRefresh);
   const effectiveSeason = matchesEnv.season;
-  const [standingsEnv, squadEnv] = await Promise.all([
-    getStandingsEnvelope(effectiveSeason, forceRefresh),
-    getSquadEnvelope(effectiveSeason, forceRefresh),
-  ]);
-
   if (matchesEnv.source === "demo") {
     const rawDemo = getDemoOverview(effectiveSeason);
     const data = {
       ...rawDemo,
       heroMatchContext:
         rawDemo.heroMatchContext ??
-        buildHeroMatchContext(rawDemo.heroMatch, standingsEnv.data),
+        buildHeroMatchContext(rawDemo.heroMatch, getDemoStandings(effectiveSeason)),
     };
     return makeEnvelope(
       data,
@@ -742,16 +730,21 @@ export async function getOverviewEnvelope(
     );
   }
 
-  const rawLive =
-    matchesEnv.source === "football-data"
-      ? buildOverviewFromFd(matchesEnv.data, standingsEnv.data, squadEnv.data)
-      : buildOverviewFromApi(matchesEnv.data, standingsEnv.data, squadEnv.data);
+  const [standingsEnv, squadEnv] = await Promise.all([
+    getStandingsEnvelope(effectiveSeason, forceRefresh),
+    getSquadEnvelope(effectiveSeason, forceRefresh),
+  ]);
 
+  // Do not mix simulated rankings or players into a real match centre.
+  const rankingsAvailable = standingsEnv.source === matchesEnv.source && standingsEnv.season === effectiveSeason;
+  const squadAvailable = squadEnv.source === matchesEnv.source && squadEnv.season === effectiveSeason;
+  const standings = rankingsAvailable ? standingsEnv.data : { ligue1: null, europe: null, coupeDeFrance: null };
+  const squad = squadAvailable ? squadEnv.data : [];
+  const buildOverview = matchesEnv.source === "football-data" ? buildOverviewFromFd : buildOverviewFromApi;
+  const rawLive = buildOverview(matchesEnv.data, standings, squad);
   const data = {
     ...rawLive,
-    heroMatchContext:
-      rawLive.heroMatchContext ??
-      buildHeroMatchContext(rawLive.heroMatch, standingsEnv.data),
+    heroMatchContext: rawLive.heroMatchContext ?? buildHeroMatchContext(rawLive.heroMatch, standings),
   };
 
   return makeEnvelope(
@@ -761,7 +754,9 @@ export async function getOverviewEnvelope(
       source: matchesEnv.source,
       competitions: matchesEnv.competitions,
       availableSeasons: matchesEnv.availableSeasons,
-      notice: matchesEnv.notice ?? standingsEnv.notice ?? squadEnv.notice,
+      notice: !rankingsAvailable || !squadAvailable
+        ? "Certaines statistiques sont temporairement indisponibles."
+        : matchesEnv.notice ?? standingsEnv.notice ?? squadEnv.notice,
     },
     effectiveSeason,
     matchesEnv.hasLiveMatch,
@@ -775,20 +770,21 @@ export async function getStatsEnvelope(
 ): Promise<DataEnvelope<StatsAnalytics>> {
   const matchesEnv = await getMatchesEnvelope(season, forceRefresh);
   const effectiveSeason = matchesEnv.season;
-  const squadEnv = await getSquadEnvelope(effectiveSeason, forceRefresh);
-
   if (matchesEnv.source === "demo") {
     return {
       ...matchesEnv,
       data: getDemoStats(effectiveSeason),
     };
   }
+  const squadEnv = await getSquadEnvelope(effectiveSeason, forceRefresh);
+  const sameSource = squadEnv.source === matchesEnv.source && squadEnv.season === effectiveSeason;
+  const squad = sameSource ? squadEnv.data : [];
   return {
     ...matchesEnv,
-    data:
-      matchesEnv.source === "football-data"
-        ? buildStatsFromFd(matchesEnv.data, squadEnv.data)
-        : buildStatsFromApi(matchesEnv.data, squadEnv.data),
+    notice: sameSource ? matchesEnv.notice : "Statistiques individuelles temporairement indisponibles.",
+    data: matchesEnv.source === "football-data"
+      ? buildStatsFromFd(matchesEnv.data, squad)
+      : buildStatsFromApi(matchesEnv.data, squad),
   };
 }
 
@@ -850,13 +846,17 @@ export async function getClubInfoEnvelope(
   );
 }
 
+function searchText(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[-’']/g, " ");
+}
+
 export async function searchAll(
   query: string,
   season: number = getCurrentFootballSeason(),
 ): Promise<SearchResultItem[]> {
-  const q = query.trim().toLowerCase();
+  const q = searchText(query.trim());
   const staticPages: SearchResultItem[] = [
-    { id: "p-home", type: "page", title: "Accueil / Matchday", subtitle: "Prochain match, forme et widgets", href: "/" },
+    { id: "p-home", type: "page", title: "Accueil", subtitle: "Prochain match, résultats et forme récente", href: "/" },
     { id: "p-matches", type: "page", title: "Calendrier & Matchs", subtitle: "Liste, calendrier mensuel et export .ics", href: "/matchs" },
     { id: "p-standings", type: "page", title: "Classements & Tableaux", subtitle: "Ligue 1, Coupe d'Europe et Coupe de France", href: "/classements" },
     { id: "p-squad", type: "page", title: "Effectif & Joueurs", subtitle: "Fiches joueurs et comparateur radar", href: "/effectif" },
@@ -870,15 +870,15 @@ export async function searchAll(
   const squadEnv = await getSquadEnvelope(matchesEnv.season, false);
 
   const pageHits = staticPages.filter(
-    (p) => p.title.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q),
+    (p) => searchText(p.title).includes(q) || searchText(p.subtitle).includes(q),
   );
 
-  const playerHits: SearchResultItem[] = squadEnv.data
+  const playerHits: SearchResultItem[] = (squadEnv.source === matchesEnv.source ? squadEnv.data : [])
     .filter(
       (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.positionLabel.toLowerCase().includes(q) ||
-        p.nationality.toLowerCase().includes(q) ||
+        searchText(p.name).includes(q) ||
+        searchText(p.positionLabel).includes(q) ||
+        searchText(p.nationality).includes(q) ||
         String(p.number) === q,
     )
     .slice(0, 6)
@@ -894,11 +894,13 @@ export async function searchAll(
   const matchHits: SearchResultItem[] = matchesEnv.data
     .filter(
       (m) =>
-        m.homeTeam.name.toLowerCase().includes(q) ||
-        m.awayTeam.name.toLowerCase().includes(q) ||
-        m.competition.name.toLowerCase().includes(q) ||
-        m.round.toLowerCase().includes(q) ||
-        m.venue.toLowerCase().includes(q),
+        searchText(m.homeTeam.shortName).includes(q) ||
+        searchText(m.awayTeam.shortName).includes(q) ||
+        searchText(m.homeTeam.name).includes(q) ||
+        searchText(m.awayTeam.name).includes(q) ||
+        searchText(m.competition.name).includes(q) ||
+        searchText(m.round).includes(q) ||
+        searchText(m.venue).includes(q),
     )
     .slice(0, 6)
     .map((m) => ({

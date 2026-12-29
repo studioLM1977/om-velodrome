@@ -6,6 +6,7 @@ import type {
   MatchDetail,
   MatchOutcome,
   MatchSummary,
+  RankEvolutionPoint,
   StandingRow,
   StandingsBundle,
   VenueSplitStat,
@@ -74,6 +75,34 @@ export function computeForm(
     .sort((a, b) => new Date(b.dateUtc).getTime() - new Date(a.dateUtc).getTime())
     .slice(0, limit)
     .reverse();
+}
+
+// Keep enough history for every competition filter without sending the full season.
+export function overviewForm(matches: MatchSummary[]): MatchSummary[] {
+  const counts = new Map<CompetitionKey, number>();
+  return computeForm(matches, matches.length).reverse().filter(({ competition }) => {
+    const n = counts.get(competition.key) ?? 0;
+    counts.set(competition.key, n + 1);
+    return n < 10;
+  }).reverse();
+}
+
+// Only OM results are available. Reconstructing the table needs every club's results.
+export function leagueProgress(matches: MatchSummary[]): RankEvolutionPoint[] {
+  let points = 0;
+  return computeForm(matches, matches.length, "ligue1").flatMap(match => {
+    const outcome = computeOmOutcome(match);
+    if (!outcome) return [];
+    points += outcome === "W" ? 3 : outcome === "D" ? 1 : 0;
+    return [{
+      round: match.round,
+      roundNumber: match.roundNumber ?? 0,
+      rank: null,
+      points,
+      opponent: match.isHome ? match.awayTeam.shortName : match.homeTeam.shortName,
+      result: `${match.score.home}-${match.score.away}`,
+    }];
+  });
 }
 
 export function computeRecordFromMatches(
@@ -289,7 +318,7 @@ export function buildHeroMatchContext(
   heroMatch: MatchSummary | null,
   standings: StandingsBundle,
 ): HeroMatchContext | null {
-  if (!heroMatch) return null;
+  if (!heroMatch || !["ligue1", "europe"].includes(heroMatch.competition.key)) return null;
 
   const table =
     heroMatch.competition.key === "europe"
@@ -327,7 +356,7 @@ export function getHeroAndSurroundingMatches(matches: MatchSummary[]): {
     (a, b) => new Date(a.dateUtc).getTime() - new Date(b.dateUtc).getTime(),
   );
   const upcoming = sortedAsc.filter(
-    (m) => m.status.code === "UPCOMING" || m.status.code === "POSTPONED",
+    (m) => m.status.code === "UPCOMING",
   );
   const finishedDesc = [...matches]
     .filter((m) => m.status.code === "FINISHED")

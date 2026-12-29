@@ -217,7 +217,7 @@ export function formatRelativeUpdated(
 ): string {
   const diffMs = Math.max(0, now.getTime() - new Date(isoUtc).getTime());
   const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 45) return "Mis à jour à l'instant";
+  if (diffSec < 60) return "Mis à jour à l'instant";
   const diffMin = Math.floor(diffSec / 60);
   if (diffMin < 60) return `Mis à jour il y a ${diffMin} min`;
   const diffHours = Math.floor(diffMin / 60);

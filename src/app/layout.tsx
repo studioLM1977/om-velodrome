@@ -1,20 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Outfit } from "next/font/google";
+import "@fontsource-variable/inter";
+import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
 import { AppProvider } from "@/components/layout/AppProvider";
 import { AppShell } from "@/components/layout/AppShell";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-outfit",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: {
@@ -61,7 +50,7 @@ export default function RootLayout({
   return (
     <html
       lang="fr"
-      className={`dark ${inter.variable} ${outfit.variable}`}
+      className="dark"
       suppressHydrationWarning
     >
       <head>

@@ -26,6 +26,17 @@ describe("server cache", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("adapts the cache lifetime when a live match ends", async () => {
+    const fetcher = vi.fn<() => Promise<string>>().mockResolvedValueOnce("live").mockResolvedValueOnce("finished");
+    const ttlMs = (status: string) => status === "live" ? 60_000 : 1_800_000;
+    const read = (now: number) => getOrSetCache("fixture", fetcher, { ttlMs, now });
+    expect((await read(0)).value).toBe("live");
+    expect((await read(59_999)).fromCache).toBe(true);
+    expect((await read(60_000)).value).toBe("finished");
+    expect((await read(120_000)).fromCache).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("deduplicates concurrent in-flight calls", async () => {
     let calls = 0;
     const fetcher = async () => {

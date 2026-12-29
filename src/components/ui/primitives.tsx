@@ -362,9 +362,9 @@ export function OmOutcomePill({
   className?: string;
 }) {
   const map = {
-    W: { label: "V", cls: "bg-[var(--win)] text-white" },
-    D: { label: "N", cls: "bg-[var(--draw)] text-white" },
-    L: { label: "D", cls: "bg-[var(--loss)] text-white" },
+    W: { label: "V", cls: "bg-[var(--win)] text-white dark:text-slate-950" },
+    D: { label: "N", cls: "bg-[var(--draw)] text-white dark:text-slate-950" },
+    L: { label: "D", cls: "bg-[var(--loss)] text-white dark:text-slate-950" },
   };
   const cfg = map[outcome];
   return (

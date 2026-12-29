@@ -1,4 +1,4 @@
-const CACHE_VERSION = "om-velodrome-v2";
+const CACHE_VERSION = "om-velodrome-v3";
 const SHELL_ASSETS = [
   "/",
   "/matchs",
@@ -7,6 +7,8 @@ const SHELL_ASSETS = [
   "/stats",
   "/club",
   "/manifest.webmanifest",
+  "/velodrome.webp",
+  "/icons/om-logo-2026.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
 ];
@@ -17,6 +19,7 @@ const CACHEABLE_API_PREFIXES = [
   "/api/om/standings",
   "/api/om/squad",
   "/api/om/club",
+  "/api/om/stats",
   "/api/om/news",
 ];
 
@@ -35,7 +38,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key)),
+          keys.filter((key) => key.startsWith("om-velodrome-") && key !== CACHE_VERSION).map((key) => caches.delete(key)),
         ),
       )
       .then(() => self.clients.claim()),
@@ -58,6 +61,7 @@ self.addEventListener("fetch", (event) => {
   const isNavigation = request.mode === "navigate";
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
+    url.pathname === "/velodrome.webp" ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/manifest.webmanifest";
 

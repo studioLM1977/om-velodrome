@@ -1,6 +1,7 @@
 import {
   computeCompetitionRecords,
-  computeForm,
+  leagueProgress,
+  overviewForm,
   computeGoalTimingBuckets,
   computeOmOutcome,
   computeVenueSplit,
@@ -26,7 +27,6 @@ import type {
   PlayerDetail,
   PlayerPositionGroup,
   PlayerSummary,
-  RankEvolutionPoint,
   StandingRow,
   StandingZone,
   StandingsBundle,
@@ -803,7 +803,10 @@ export function getDemoMatchDetail(matchId: number): MatchDetail | null {
     ? { ...seed, id: matchId, status: "FT" as const, homeScore: seed.homeScore ?? 2, awayScore: seed.awayScore ?? 1 }
     : seed;
 
-  const summary = mkMatch(effectiveSeed);
+  const summary = seed.id === matchId
+    ? mkMatch(effectiveSeed)
+    : getDemoMatches(2025).find((match) => match.id === matchId);
+  if (!summary) return null;
   const opp = getTeam(effectiveSeed.oppId);
   const isFinished = summary.status.code === "FINISHED";
   const isCdf = summary.competition.key === "coupe_de_france";
@@ -1112,7 +1115,7 @@ export function getDemoOverview(season: number): OverviewData {
   const standings = getDemoStandings(season);
   const squad = getDemoSquad(season);
   const { heroMatch, lastResult, upcomingMatches } = getHeroAndSurroundingMatches(matches);
-  const recentForm = computeForm(matches, 10, "all");
+  const recentForm = overviewForm(matches);
 
   const allL1 = standings.ligue1?.split.all ?? [];
   const omIdx = allL1.findIndex((r) => r.team.id === OM_TEAM_ID);
@@ -1142,24 +1145,7 @@ export function getDemoStats(season: number): StatsAnalytics {
 
   const goalTiming = computeGoalTimingBuckets(detailsForTiming);
 
-  const rankCurve = [2, 5, 3, 2, 1, 1, 1, 1, 2, 2, 3, 2, 2, 2, 2, 2];
-  const l1Finished = matches
-    .filter((m) => m.competition.key === "ligue1" && m.status.code === "FINISHED")
-    .sort((a, b) => new Date(a.dateUtc).getTime() - new Date(b.dateUtc).getTime());
-
-  let runningPts = 0;
-  const rankEvolution: RankEvolutionPoint[] = l1Finished.map((m, i) => {
-    if (m.omOutcome === "W") runningPts += 3;
-    else if (m.omOutcome === "D") runningPts += 1;
-    return {
-      round: `J${i + 1}`,
-      roundNumber: i + 1,
-      rank: rankCurve[i] ?? 2,
-      points: runningPts,
-      opponent: m.isHome ? m.awayTeam.shortName : m.homeTeam.shortName,
-      result: `${m.score.home ?? 0}-${m.score.away ?? 0}`,
-    };
-  });
+  const rankEvolution = leagueProgress(matches);
 
   return {
     records,

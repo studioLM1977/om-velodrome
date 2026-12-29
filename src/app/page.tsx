@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -9,11 +9,10 @@ import {
   Flame,
   Trophy,
 } from "lucide-react";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import { MatchHero } from "@/components/match/MatchHero";
 import { OmNewsWidget } from "@/components/news/OmNewsWidget";
 import {
-  Badge,
   Card,
   CardHeader,
   CardTitle,
@@ -25,60 +24,14 @@ import {
   TeamCrest,
 } from "@/components/ui/primitives";
 import { formatDateInTimeZone } from "@/lib/football/dates";
-import type { CompetitionKey, DataEnvelope, OverviewData } from "@/lib/football/types";
+import type { CompetitionKey, OverviewData } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
 export default function HomePage() {
-  const { season, refreshTick, reportMeta, timeZone } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<OverviewData> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { envelope, loading, error, loadData, timeZone } = useFootballData<OverviewData>("overview");
   const [formLimit, setFormLimit] = useState<5 | 10>(5);
   const [formComp, setFormComp] = useState<CompetitionKey | "all">("all");
   const [scorerMode, setScorerMode] = useState<"goals" | "assists">("goals");
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/overview?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<OverviewData>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          season: json.season,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [season, refreshTick, loadData]);
-
-  // Adaptive polling: ONLY active when a match is LIVE
-  useEffect(() => {
-    if (!envelope?.hasLiveMatch) return;
-    const timer = window.setInterval(() => {
-      loadData(false);
-    }, 60_000);
-    return () => window.clearInterval(timer);
-  }, [envelope?.hasLiveMatch, loadData]);
 
   const filteredForm = useMemo(() => {
     const all = envelope?.data.recentForm ?? [];
@@ -91,7 +44,7 @@ export default function HomePage() {
 
   if (loading && !envelope) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-5">
         <Skeleton className="h-[290px] w-full rounded-3xl" />
         <div className="grid gap-5 md:grid-cols-2">
           <Skeleton className="h-48 w-full" />
@@ -115,33 +68,18 @@ export default function HomePage() {
     return (
       <EmptyState
         title="Aucune donnée disponible"
-        description="Impossible d'afficher le tableau Matchday pour cette saison."
+        description="Les données de cette saison sont indisponibles."
       />
     );
   }
 
+  const previous = data.heroMatch?.status.code === "FINISHED";
+  const result = previous ? data.recentForm.at(-2) : data.lastResult;
   const leaders = scorerMode === "goals" ? data.topScorers : data.topAssists;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl">
-            Matchday OM
-          </h1>
-          <p className="text-sm text-[var(--text-muted)]">
-            Saison {season}-{season + 1} · Toutes compétitions
-          </p>
-        </div>
-        {data.omRankLigue1 && (
-          <Badge variant="azure" className="tabular-nums">
-            <Trophy className="h-3.5 w-3.5" />
-            {data.omRankLigue1}
-            {data.omRankLigue1 === 1 ? "er" : "e"} en Ligue 1
-          </Badge>
-        )}
-      </div>
-
+    <div className="space-y-4 sm:space-y-5">
+      {error && <p role="alert" className="text-sm text-[var(--text-muted)]">Actualisation impossible. Les dernières données restent affichées.</p>}
       {/* Hero Next / Live Match */}
       {data.heroMatch ? (
         <MatchHero
@@ -157,14 +95,14 @@ export default function HomePage() {
       )}
 
       {/* Last Result & Recent Form */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 sm:gap-5">
         {/* Dernier résultat */}
-        <Card className="flex flex-col">
+        <Card className="flex min-w-0 flex-col">
           <CardHeader>
-            <CardTitle>Dernier résultat</CardTitle>
-            {data.lastResult && (
+            <CardTitle>{previous ? "Match précédent" : "Dernier résultat"}</CardTitle>
+            {result && (
               <Link
-                href={`/matchs/${data.lastResult.id}`}
+                href={`/matchs/${result.id}`}
                 className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-bright)] hover:underline"
               >
                 Résumé
@@ -172,49 +110,49 @@ export default function HomePage() {
               </Link>
             )}
           </CardHeader>
-          <div className="flex flex-1 flex-col justify-between px-5 pb-5">
-            {data.lastResult ? (
+          <div className="flex flex-1 flex-col justify-between gap-2 px-5 pb-5">
+            {result ? (
               <>
                 <div>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
                     <span>
-                      {data.lastResult.competition.shortName} ·{" "}
-                      {data.lastResult.round}
+                      {result.competition.shortName} ·{" "}
+                      {result.round}
                     </span>
                     <span>
                       {
-                        formatDateInTimeZone(data.lastResult.dateUtc, timeZone)
+                        formatDateInTimeZone(result.dateUtc, timeZone)
                           .dateShort
                       }
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/70 p-4">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <TeamCrest team={data.lastResult.homeTeam} size={32} />
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]/70 px-2 py-4 sm:gap-3 sm:px-4">
+                    <div className="flex min-w-0 items-center gap-1 min-[370px]:gap-2.5">
+                      <TeamCrest team={result.homeTeam} size={32} />
                       <span className="truncate text-sm font-semibold text-[var(--text)]">
-                        {data.lastResult.homeTeam.shortName}
+                        {result.homeTeam.shortName}
                       </span>
                     </div>
-                    <div className="font-display text-2xl font-bold tabular-nums text-[var(--text)]">
-                      {data.lastResult.score.home ?? "-"} :{" "}
-                      {data.lastResult.score.away ?? "-"}
+                    <div className="sport text-3xl tabular-nums sm:text-4xl text-[var(--text)]">
+                      {result.score.home ?? "-"} –{" "}
+                      {result.score.away ?? "-"}
                     </div>
-                    <div className="flex min-w-0 items-center justify-end gap-2.5">
+                    <div className="flex min-w-0 items-center justify-end gap-1 min-[370px]:gap-2.5">
                       <span className="truncate text-sm font-semibold text-[var(--text)]">
-                        {data.lastResult.awayTeam.shortName}
+                        {result.awayTeam.shortName}
                       </span>
-                      <TeamCrest team={data.lastResult.awayTeam} size={32} />
+                      <TeamCrest team={result.awayTeam} size={32} />
                     </div>
                   </div>
                 </div>
 
-                {data.lastResult.scorers && data.lastResult.scorers.length > 0 && (
+                {result.scorers && result.scorers.length > 0 && (
                   <div className="mt-3.5 flex flex-wrap gap-1.5">
-                    {data.lastResult.scorers.map((s, idx) => (
+                    {result.scorers.map((s, idx) => (
                       <span
                         key={`${s.playerName}-${idx}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 text-[11px] text-[var(--text-muted)] tabular-nums"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-2 text-xs text-[var(--text-muted)] tabular-nums"
                       >
                         <span className="font-semibold text-[var(--text)]">
                           {s.minute}&apos;
@@ -234,26 +172,28 @@ export default function HomePage() {
         </Card>
 
         {/* Forme récente */}
-        <Card className="flex flex-col">
+        <Card className="flex min-w-0 flex-col">
           <CardHeader className="flex-wrap">
             <CardTitle className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-[var(--accent-bright)]" />
               Forme récente
             </CardTitle>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               {([5, 10] as const).map((n) => (
                 <button
                   key={n}
                   type="button"
+                  aria-label={`${n} derniers matchs`}
+                  aria-pressed={formLimit === n}
                   onClick={() => setFormLimit(n)}
                   className={cn(
-                    "rounded-lg px-2 py-1 text-[11px] font-medium tabular-nums transition-colors cursor-pointer",
+                    "rounded-lg min-w-9 px-2 py-2 text-xs font-medium tabular-nums transition-colors cursor-pointer",
                     formLimit === n
                       ? "bg-[var(--accent-soft)] text-[var(--accent-bright)]"
                       : "text-[var(--text-muted)] hover:bg-[var(--surface-elevated)]",
                   )}
                 >
-                  {n} derniers
+                  {n}<span className="hidden sm:inline"> derniers</span>
                 </button>
               ))}
             </div>
@@ -272,9 +212,10 @@ export default function HomePage() {
                 <button
                   key={c.k}
                   type="button"
+                  aria-pressed={formComp === c.k}
                   onClick={() => setFormComp(c.k)}
                   className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer",
+                    "rounded-full border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer",
                     formComp === c.k
                       ? "border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-bright)]"
                       : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]",
@@ -299,13 +240,13 @@ export default function HomePage() {
                       key={m.id}
                       href={`/matchs/${m.id}`}
                       title={`${m.homeTeam.shortName} ${m.score.home}-${m.score.away} ${m.awayTeam.shortName} (${m.competition.shortName})`}
-                      className="group flex flex-col items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/65 p-2 transition-all hover:border-[var(--accent)]/40"
+                      className="group flex min-w-0 flex-col items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)]/65 px-0 py-2 transition-all hover:border-[var(--accent)]/40"
                     >
                       <OmOutcomePill outcome={outcome} />
-                      <span className="truncate text-[10px] font-medium text-[var(--text-muted)] group-hover:text-[var(--text)]">
+                      <span className="max-w-full truncate text-xs font-medium text-[var(--text-muted)] group-hover:text-[var(--text)]">
                         {opp.shortName}
                       </span>
-                      <span className="tabular-nums text-[10px] font-semibold text-[var(--text)]">
+                      <span className="tabular-nums text-xs font-semibold text-[var(--text)]">
                         {m.score.home}-{m.score.away}
                       </span>
                     </Link>
@@ -322,16 +263,17 @@ export default function HomePage() {
         {/* Mini Classement Ligue 1 */}
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle>Classement Ligue 1</CardTitle>
+            <CardTitle className="flex items-center gap-2"><Trophy size={17} className="text-[var(--accent-bright)]" /> Ligue 1</CardTitle>
             <Link
               href="/classements"
               className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-bright)] hover:underline"
             >
-              Complet
+              Classement
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </CardHeader>
           <div className="overflow-x-auto px-3 pb-4">
+            {!data.ligue1Snippet.length && <p className="p-3 text-sm text-[var(--text-muted)]">Classement indisponible.</p>}
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border)] text-[11px] text-[var(--text-subtle)]">
@@ -358,7 +300,7 @@ export default function HomePage() {
                       <div className="flex items-center gap-2">
                         <TeamCrest team={row.team} size={20} />
                         <span className="max-w-[130px] truncate text-[var(--text)]">
-                          {row.team.name}
+                          {row.team.isOm ? "Marseille" : row.team.name}
                         </span>
                       </div>
                     </td>
@@ -380,14 +322,15 @@ export default function HomePage() {
 
         {/* Top 3 Buteurs / Passeurs */}
         <Card className="min-w-0">
-          <CardHeader>
-            <CardTitle>Leaders</CardTitle>
+          <CardHeader className="flex-wrap">
+            <CardTitle>Joueurs clés</CardTitle>
             <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5 text-[11px]">
               <button
                 type="button"
+                aria-pressed={scorerMode === "goals"}
                 onClick={() => setScorerMode("goals")}
                 className={cn(
-                  "rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                  "rounded-md px-2 py-2 font-medium transition-colors cursor-pointer",
                   scorerMode === "goals"
                     ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
                     : "text-[var(--text-muted)]",
@@ -397,9 +340,10 @@ export default function HomePage() {
               </button>
               <button
                 type="button"
+                aria-pressed={scorerMode === "assists"}
                 onClick={() => setScorerMode("assists")}
                 className={cn(
-                  "rounded-md px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                  "rounded-md px-2 py-2 font-medium transition-colors cursor-pointer",
                   scorerMode === "assists"
                     ? "bg-[var(--surface)] text-[var(--text)] shadow-sm"
                     : "text-[var(--text-muted)]",
@@ -410,6 +354,7 @@ export default function HomePage() {
             </div>
           </CardHeader>
           <div className="space-y-2.5 px-5 pb-5">
+            {!leaders.length && <p className="py-4 text-sm text-[var(--text-muted)]">Statistiques individuelles indisponibles.</p>}
             {leaders.map((p, idx) => (
               <Link
                 key={p.id}
@@ -437,7 +382,7 @@ export default function HomePage() {
                   <p className="font-display text-lg font-bold tabular-nums text-[var(--accent-bright)]">
                     {scorerMode === "goals" ? p.totals.goals : p.totals.assists}
                   </p>
-                  <p className="text-[10px] text-[var(--text-subtle)]">
+                  <p className="text-xs text-[var(--text-subtle)]">
                     {scorerMode === "goals" ? "buts" : "passes"}
                   </p>
                 </div>
@@ -451,7 +396,7 @@ export default function HomePage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-[var(--accent-bright)]" />
-              À suivre
+              Au programme
             </CardTitle>
             <Link
               href="/matchs"

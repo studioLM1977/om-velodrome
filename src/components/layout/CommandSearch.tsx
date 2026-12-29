@@ -1,51 +1,58 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Search, User, ArrowRight, X } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
 import { useAppContext } from "./AppProvider";
 import type { SearchResultItem } from "@/lib/football/types";
 
 export function CommandSearch() {
-  const { searchOpen, setSearchOpen, season } = useAppContext();
+  const { searchOpen, season } = useAppContext();
+  return searchOpen ? <SearchDialog key={season} season={season} /> : null;
+}
+
+function SearchDialog({ season }: { season: number }) {
+  const { setSearchOpen } = useAppContext();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState(false);
+  const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    if (!searchOpen) {
-      return;
-    }
+    const modal = dialog.current!;
+    modal.showModal();
+    input.current?.focus();
+    return () => modal.close();
+  }, []);
 
-    let cancelled = false;
+  useEffect(() => {
+    const controller = new AbortController();
     const handle = window.setTimeout(async () => {
-      setLoading(true);
       try {
         const res = await fetch(
           `/api/om/search?q=${encodeURIComponent(query)}&season=${season}`,
+          { signal: controller.signal },
         );
-        if (!res.ok) return;
+        if (!res.ok) throw new Error();
         const json = (await res.json()) as { results?: SearchResultItem[] };
-        if (!cancelled) {
-          setResults(json.results ?? []);
-        }
+        if (!controller.signal.aborted) setResults(json.results ?? []);
+      } catch {
+        if (!controller.signal.aborted) setError(true);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 140);
-
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearTimeout(handle);
     };
-  }, [query, searchOpen, season]);
+  }, [query, season]);
 
-  const closeModal = () => {
-    setQuery("");
-    setSearchOpen(false);
-  };
+  const closeModal = () => setSearchOpen(false);
 
   const navigate = (href: string) => {
     closeModal();
@@ -53,99 +60,113 @@ export function CommandSearch() {
   };
 
   return (
-    <AnimatePresence>
-      {searchOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-16 backdrop-blur-sm sm:pt-24"
-          onClick={closeModal}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: -8 }}
-            transition={{ duration: 0.18 }}
-            onClick={(e) => e.stopPropagation()}
-            className="velodrome-card w-full max-w-xl overflow-hidden rounded-2xl"
+    <dialog
+      ref={dialog}
+      aria-label="Recherche rapide"
+      onCancel={closeModal}
+      onClick={e => { if (e.target === e.currentTarget) closeModal(); }}
+      className="velodrome-card mx-auto mt-[8dvh] w-[94vw] max-w-xl rounded-2xl text-[var(--text)] backdrop:bg-black/65 backdrop:backdrop-blur-sm"
+    >
+      <div>
+        <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          <input
+            ref={input}
+            aria-label="Rechercher un match, un joueur ou une page"
+            role="combobox"
+            aria-expanded={results.length > 0}
+            aria-controls="search-results"
+            aria-activedescendant={results[active]?.id}
+            onKeyDown={(e) => {
+              if (!results.length || e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && results[active]) navigate(results[active].href);
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              e.preventDefault();
+              const next = (active + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length;
+              setActive(next);
+              document.getElementById(results[next]!.id)?.scrollIntoView({ block: "nearest" });
+            }}
+            value={query}
+            onChange={(e) => {
+              setResults([]);
+              setError(false);
+              setLoading(true);
+              setActive(0);
+              setQuery(e.target.value);
+            }}
+            placeholder="Rechercher un match, un joueur, une page..."
+            className="min-w-0 flex-1 bg-transparent text-base text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={closeModal}
+            aria-label="Fermer la recherche"
+            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
           >
-            <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3">
-              <Search className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
-              <input
-                autoFocus
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher un match, un joueur, une page..."
-                className="w-full bg-transparent text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="Fermer la recherche"
-                className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-            <div className="max-h-[60vh] overflow-y-auto p-2">
-              {loading && results.length === 0 ? (
-                <div className="px-3 py-8 text-center text-sm text-[var(--text-muted)]">
-                  Recherche en cours...
-                </div>
-              ) : results.length === 0 ? (
-                <div className="px-3 py-8 text-center text-sm text-[var(--text-muted)]">
-                  Aucun résultat pour « {query} ».
-                </div>
-              ) : (
-                <ul className="space-y-1">
-                  {results.map((item) => {
-                    const Icon =
-                      item.type === "player"
-                        ? User
-                        : item.type === "match"
-                          ? Calendar
-                          : ArrowRight;
-                    return (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => navigate(item.href)}
-                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[var(--surface-elevated)] cursor-pointer"
-                        >
-                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent-bright)]">
-                            <Icon className="h-4 w-4" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-[var(--text)]">
-                              {item.title}
-                            </p>
-                            <p className="truncate text-xs text-[var(--text-muted)]">
-                              {item.subtitle}
-                            </p>
-                          </div>
-                          {item.badge && (
-                            <span className="tabular-nums shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
-                              {item.badge}
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+        <div className="max-h-[56dvh] overflow-y-auto p-2">
+          {error ? (
+            <p role="alert" className="p-5 text-sm">Recherche indisponible. Vérifiez votre connexion et réessayez.</p>
+          ) : loading ? (
+            <div className="px-3 py-8 text-center text-sm text-[var(--text-muted)]">
+              Recherche en cours...
             </div>
+          ) : results.length === 0 ? (
+            <div className="px-3 py-8 text-center text-sm text-[var(--text-muted)]">
+              Aucun résultat pour « {query} ».
+            </div>
+          ) : (
+            <ul id="search-results" role="listbox" aria-label="Résultats" className="space-y-1">
+              {results.map((item, index) => {
+                const Icon =
+                  item.type === "player"
+                    ? User
+                    : item.type === "match"
+                      ? Calendar
+                      : ArrowRight;
+                return (
+                  <li key={item.id} role="presentation">
+                    <button
+                      type="button"
+                      id={item.id}
+                      role="option"
+                      aria-selected={index === active}
+                      tabIndex={-1}
+                      onClick={() => navigate(item.href)}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors aria-selected:bg-[var(--accent-soft)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent-bright)]">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-[var(--text)]">
+                          {item.title}
+                        </p>
+                        <p className="truncate text-xs text-[var(--text-muted)]">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                      {item.badge && (
+                        <span className="tabular-nums shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-muted)]">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
 
-            <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-2 text-[11px] text-[var(--text-subtle)]">
-              <span>Navigation rapide</span>
-              <span>Échap pour fermer</span>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-2 text-[11px] text-[var(--text-subtle)]">
+          <span>↑ ↓ Choisir · Entrée pour ouvrir</span>
+          <span>Échap pour fermer</span>
+        </div>
+      </div>
+    </dialog>
   );
 }

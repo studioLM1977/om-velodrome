@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import { Building2, Calendar, MapPin, Star, Trophy, User } from "lucide-react";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import {
   Badge,
   Card,
@@ -10,48 +10,11 @@ import {
   Skeleton,
   TeamCrest,
 } from "@/components/ui/primitives";
-import type { ClubInfo, DataEnvelope } from "@/lib/football/types";
+import type { ClubInfo } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
 export default function ClubPage() {
-  const { season, refreshTick, reportMeta } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<ClubInfo> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/club?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<ClubInfo>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          season: json.season,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [season, refreshTick, loadData]);
+  const { envelope, loading, error, loadData, season } = useFootballData<ClubInfo>("club");
 
   if (loading && !envelope) {
     return (

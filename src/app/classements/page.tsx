@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import { StandingsTable } from "@/components/standings/StandingsTable";
 import { KnockoutBracket } from "@/components/standings/KnockoutBracket";
 import {
@@ -17,53 +17,16 @@ import {
   TeamCrest,
 } from "@/components/ui/primitives";
 import { formatDateInTimeZone } from "@/lib/football/dates";
-import type { DataEnvelope, StandingsBundle } from "@/lib/football/types";
+import type { StandingsBundle } from "@/lib/football/types";
 
 type StandingsTab = "ligue1" | "europe" | "cdf";
 
 export default function ClassementsPage() {
-  const { season, refreshTick, reportMeta, timeZone } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<StandingsBundle> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { envelope, loading, error, loadData, season, timeZone } = useFootballData<StandingsBundle>("standings");
 
   const [tab, setTab] = useState<StandingsTab>("ligue1");
   const [l1Split, setL1Split] = useState<"all" | "home" | "away">("all");
   const [euView, setEuView] = useState<"league" | "bracket">("league");
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/standings?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<StandingsBundle>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          season: json.season,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [season, refreshTick, loadData]);
 
   return (
     <div className="space-y-6">

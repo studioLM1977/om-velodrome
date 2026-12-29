@@ -340,7 +340,7 @@ export interface GoalTimingBucket {
 export interface RankEvolutionPoint {
   round: string;
   roundNumber: number;
-  rank: number;
+  rank: number | null;
   points: number;
   opponent: string;
   result: string;

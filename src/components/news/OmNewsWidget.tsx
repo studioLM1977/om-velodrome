@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ExternalLink, Newspaper } from "lucide-react";
 import { useAppContext } from "@/components/layout/AppProvider";
 import { Badge, Card, Skeleton } from "@/components/ui/primitives";
@@ -14,16 +14,19 @@ interface OmNewsResponse {
 
 export function OmNewsWidget() {
   const { refreshTick } = useAppContext();
+  const lastRefresh = useRef(refreshTick);
   const [items, setItems] = useState<OmNewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let active = true;
+    const force = lastRefresh.current !== refreshTick;
+    lastRefresh.current = refreshTick;
     const id = window.setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/om/news?limit=6${refreshTick > 0 ? "&refresh=1" : ""}`,
+          `/api/om/news?limit=6${force ? "&refresh=1" : ""}`,
         );
         if (!res.ok) return;
         const json = (await res.json()) as OmNewsResponse;

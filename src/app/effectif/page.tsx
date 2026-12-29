@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import {
   Badge,
   Card,
@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/primitives";
 import type {
   CompetitionKey,
-  DataEnvelope,
   PlayerPositionGroup,
   PlayerSummary,
 } from "@/lib/football/types";
@@ -29,47 +28,10 @@ const POSITION_GROUPS: Array<{ key: PlayerPositionGroup; label: string }> = [
 ];
 
 export default function EffectifPage() {
-  const { season, refreshTick, reportMeta } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<PlayerSummary[]> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { envelope, loading, error, loadData, season } = useFootballData<PlayerSummary[]>("squad");
 
   const [competition, setCompetition] = useState<CompetitionKey | "all">("all");
   const [sortBy, setSortBy] = useState<SortKey>("minutes");
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/squad?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<PlayerSummary[]>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          season: json.season,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [season, refreshTick, loadData]);
 
   const enrichedPlayers = useMemo(() => {
     const raw = envelope?.data ?? [];

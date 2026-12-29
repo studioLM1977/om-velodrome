@@ -93,7 +93,7 @@ export function MonthCalendar({
       </div>
 
       <div className="overflow-x-auto">
-        <div className="min-w-[560px]">
+        <div className="w-full">
           <div className="grid grid-cols-7 border-b border-[var(--border)] bg-[var(--surface-elevated)]/60">
             {WEEKDAYS.map((wd) => (
               <div
@@ -112,7 +112,7 @@ export function MonthCalendar({
                 <div
                   key={cell.iso}
                   className={cn(
-                    "min-h-[96px] border-r border-b border-[var(--border)] p-1.5 last:border-r-0",
+                    "min-h-20 sm:min-h-24 border-r border-b border-[var(--border)] p-0.5 sm:p-1.5 last:border-r-0",
                     idx % 7 === 6 && "border-r-0",
                     !cell.day && "bg-[var(--surface-elevated)]/25",
                   )}
@@ -137,15 +137,16 @@ export function MonthCalendar({
                       return (
                         <Link
                           key={m.id}
+                          aria-label={`${m.homeTeam.name} – ${m.awayTeam.name}, ${dt.dateFull}, ${dt.time}`}
                           href={`/matchs/${m.id}`}
                           className={cn(
-                            "block rounded-lg border px-1.5 py-1 text-[10px] transition-opacity hover:opacity-85",
+                            "block rounded-lg border px-0 py-1 lg:px-1.5 text-[10px] transition-opacity hover:opacity-85",
                             bg,
                           )}
                         >
-                          <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex flex-col items-center justify-between gap-1 lg:flex-row">
                             <span className="flex min-w-0 items-center gap-1.5 font-semibold text-[var(--text)]">
-                              <TeamCrest team={opp} size={14} className="shrink-0" />
+                              <TeamCrest team={opp} size={14} className="hidden shrink-0 lg:block" />
                               <span className="truncate">{opp.shortName}</span>
                             </span>
                             <span className="shrink-0 tabular-nums text-[var(--text-muted)]">
@@ -154,7 +155,7 @@ export function MonthCalendar({
                                 : dt.time}
                             </span>
                           </div>
-                          <p className="mt-0.5 truncate text-[9px] text-[var(--text-muted)]">
+                          <p className="mt-0.5 hidden truncate text-[9px] lg:block text-[var(--text-muted)]">
                             {m.competition.shortName} · {m.isHome ? "DOM" : "EXT"}
                           </p>
                         </Link>

@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Calendar, CalendarPlus, List, MapPin } from "lucide-react";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import { MonthCalendar } from "@/components/match/MonthCalendar";
 import {
   Badge,
@@ -15,69 +15,39 @@ import {
   TeamCrest,
 } from "@/components/ui/primitives";
 import { formatDateInTimeZone } from "@/lib/football/dates";
-import type { CompetitionKey, DataEnvelope, MatchSummary } from "@/lib/football/types";
+import type { CompetitionKey, MatchSummary } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
 export default function MatchsPage() {
-  const { season, refreshTick, reportMeta, timeZone } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<MatchSummary[]> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { envelope, loading, error, loadData, season, timeZone } = useFootballData<MatchSummary[]>("matches");
 
   const [viewMode, setViewMode] = useState<"list" | "calendar">("list");
   const [competition, setCompetition] = useState<CompetitionKey | "all">("all");
   const [venue, setVenue] = useState<"all" | "home" | "away">("all");
   const [status, setStatus] = useState<"all" | "upcoming" | "finished">("all");
 
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      try {
-        setError(null);
-        const params = new URLSearchParams({
-          season: String(season),
-          competition,
-          venue,
-          status,
-        });
-        if (forceRefresh) params.set("refresh", "1");
-        const res = await fetch(`/api/om/matches?${params.toString()}`);
-        if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<MatchSummary[]>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          season: json.season,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [season, competition, venue, status, reportMeta],
-  );
+  const filtered = useMemo(() => (envelope?.data ?? []).filter((match) => {
+    if (competition !== "all" && match.competition.key !== competition) return false;
+    if (venue !== "all" && match.isHome !== (venue === "home")) return false;
+    if (status === "finished") return match.status.code === "FINISHED";
+    if (status === "upcoming") return match.status.code === "UPCOMING";
+    return true;
+  }), [competition, venue, status, envelope]);
 
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [season, competition, venue, status, refreshTick, loadData]);
+  const featured = filtered.find(m => m.status.isLive)
+    ?? filtered.find(m => m.status.code === "UPCOMING")
+    ?? filtered.at(-1);
 
   const groupedByMonth = useMemo(() => {
     const map = new Map<string, { label: string; matches: MatchSummary[] }>();
-    for (const m of envelope?.data ?? []) {
+    for (const m of filtered) {
       const dt = formatDateInTimeZone(m.dateUtc, timeZone);
       const group = map.get(dt.monthKey) ?? { label: dt.monthLabel, matches: [] };
       group.matches.push(m);
       map.set(dt.monthKey, group);
     }
     return [...map.entries()].map(([key, val]) => ({ key, ...val }));
-  }, [envelope, timeZone]);
+  }, [filtered, timeZone]);
 
   return (
     <div className="space-y-6">
@@ -96,7 +66,7 @@ export default function MatchsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={`/api/om/calendar.ics?season=${season}&competition=${competition}`}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)]"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--border-strong)]"
           >
             <CalendarPlus className="h-4 w-4 text-[var(--accent-bright)]" />
             Exporter tout (.ics)
@@ -148,9 +118,10 @@ export default function MatchsPage() {
               <button
                 key={opt.value}
                 type="button"
+                aria-pressed={competition === opt.value}
                 onClick={() => setCompetition(opt.value)}
                 className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                  "rounded-full border px-3 py-2 text-xs font-medium transition-colors cursor-pointer",
                   competition === opt.value
                     ? "border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-bright)]"
                     : "border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]",
@@ -166,7 +137,7 @@ export default function MatchsPage() {
               aria-label="Filtrer par lieu"
               value={venue}
               onChange={(e) => setVenue(e.target.value as "all" | "home" | "away")}
-              className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--text)] focus:outline-none"
+              className="h-10 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--text)] focus:outline-none"
             >
               <option value="all">Tous les stades</option>
               <option value="home">CEPAC Vélodrome</option>
@@ -179,7 +150,7 @@ export default function MatchsPage() {
               onChange={(e) =>
                 setStatus(e.target.value as "all" | "upcoming" | "finished")
               }
-              className="h-8 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--text)] focus:outline-none"
+              className="h-10 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 text-xs font-medium text-[var(--text)] focus:outline-none"
             >
               <option value="all">Tous statuts</option>
               <option value="upcoming">À venir</option>
@@ -188,6 +159,26 @@ export default function MatchsPage() {
           </div>
         </div>
       </Card>
+
+      {envelope && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span role="status" className="text-[var(--text-muted)]">
+            {filtered.length} match{filtered.length > 1 ? "s" : ""}
+          </span>
+          {(venue !== "all" || competition !== "all" || status !== "all") && (
+            <button type="button" className="py-2 font-semibold text-[var(--accent-bright)]" onClick={() => {
+              setCompetition("all");
+              setVenue("all");
+              setStatus("all");
+            }}>Effacer les filtres</button>
+          )}
+          {featured && viewMode === "list" && (
+            <a href={`#match-${featured.id}`} className="rounded-lg bg-[var(--accent-soft)] px-3 py-2.5 font-semibold text-[var(--accent-bright)]">
+              {featured.status.isLive ? "En direct" : featured.status.code === "UPCOMING" ? "Prochain match" : "Dernier match"} ↓
+            </a>
+          )}
+        </div>
+      )}
 
       {/* Body */}
       {loading && !envelope ? (
@@ -198,13 +189,13 @@ export default function MatchsPage() {
         </div>
       ) : error && !envelope ? (
         <ErrorState message={error} onRetry={() => loadData(true)} />
-      ) : (envelope?.data.length ?? 0) === 0 ? (
+      ) : !filtered.length ? (
         <EmptyState
           title="Aucun match trouvé"
           description="Modifiez vos filtres de compétition, lieu ou statut pour afficher les rencontres."
         />
       ) : viewMode === "calendar" ? (
-        <MonthCalendar matches={envelope?.data ?? []} timeZone={timeZone} />
+        <MonthCalendar key={`${season}-${competition}-${venue}-${status}`} matches={filtered} timeZone={timeZone} />
       ) : (
         <div className="space-y-6">
           {groupedByMonth.map((group) => (
@@ -225,7 +216,8 @@ export default function MatchsPage() {
                   return (
                     <div
                       key={m.id}
-                      className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--surface-elevated)]/55 sm:flex-row sm:items-center sm:px-5"
+                      id={`match-${m.id}`}
+                      className="target:bg-[var(--accent-soft)] flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--surface-elevated)]/55 sm:flex-row sm:items-center sm:px-5"
                     >
                       <Link
                         href={`/matchs/${m.id}`}
@@ -252,7 +244,8 @@ export default function MatchsPage() {
                                   : "font-medium text-[var(--text-muted)]",
                               )}
                             >
-                              {m.homeTeam.name}
+                              <span className="xl:hidden">{m.homeTeam.shortName}</span>
+                              <span className="hidden xl:inline">{m.homeTeam.name}</span>
                             </span>
                             <TeamCrest team={m.homeTeam} size={26} />
                           </div>
@@ -264,7 +257,7 @@ export default function MatchsPage() {
                               </span>
                             ) : (
                               <Badge variant={m.status.isLive ? "live" : "default"}>
-                                {m.status.isLive ? m.status.label : dt.time}
+                                {m.status.code === "UPCOMING" && m.status.shortApiCode !== "TBD" ? dt.time : m.status.label}
                               </Badge>
                             )}
                           </div>
@@ -279,7 +272,8 @@ export default function MatchsPage() {
                                   : "font-medium text-[var(--text-muted)]",
                               )}
                             >
-                              {m.awayTeam.name}
+                              <span className="xl:hidden">{m.awayTeam.shortName}</span>
+                              <span className="hidden xl:inline">{m.awayTeam.name}</span>
                             </span>
                           </div>
                         </div>

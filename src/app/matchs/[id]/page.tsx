@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -12,7 +12,7 @@ import {
   Sparkles,
   UserCheck,
 } from "lucide-react";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import { Pitch2D } from "@/components/match/Pitch2D";
 import { ShareMatchButton } from "@/components/match/ShareMatchButton";
 import {
@@ -26,7 +26,7 @@ import {
   TeamCrest,
 } from "@/components/ui/primitives";
 import { formatDateInTimeZone } from "@/lib/football/dates";
-import type { DataEnvelope, MatchDetail, MatchEvent } from "@/lib/football/types";
+import type { MatchDetail, MatchEvent } from "@/lib/football/types";
 import { cn } from "@/lib/utils";
 
 type DetailTab = "timeline" | "lineups" | "stats" | "h2h";
@@ -66,45 +66,8 @@ function EventIcon({ type }: { type: MatchEvent["type"] }) {
 export default function MatchDetailPage() {
   const params = useParams<{ id: string }>();
   const matchId = params.id;
-  const { season, refreshTick, reportMeta, timeZone } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<MatchDetail | null> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { envelope, loading, error, loadData, timeZone } = useFootballData<MatchDetail | null>(`matches/${matchId}`);
   const [tab, setTab] = useState<DetailTab>("timeline");
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      if (!matchId) return;
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/matches/${matchId}?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Match introuvable (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<MatchDetail | null>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [matchId, season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [matchId, season, refreshTick, loadData]);
 
   if (loading && !envelope) {
     return (
@@ -131,28 +94,28 @@ export default function MatchDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/matchs"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
         >
           <ArrowLeft className="h-4 w-4" />
-          Retour au calendrier
+          <span className="hidden sm:inline">Retour au calendrier</span><span className="sm:hidden">Matchs</span>
         </Link>
         <div className="flex items-center gap-2">
           <ShareMatchButton match={match} timeZone={timeZone} variant="surface" />
           <a
             href={`/api/om/matches/${match.id}/ics?season=${match.season}`}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--border-strong)]"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-xs font-medium text-[var(--text)] hover:border-[var(--border-strong)]"
           >
             <CalendarPlus className="h-4 w-4 text-[var(--accent-bright)]" />
-            Export .ics
+            Agenda
           </a>
         </div>
       </div>
 
       {/* Scoreboard Hero */}
-      <Card className="overflow-hidden border-[var(--border-strong)] bg-gradient-to-br from-[#0A1D36] via-[#071427] to-[#050C18] p-5 text-white sm:p-7">
+      <Card className="fixture overflow-hidden border-[var(--border-strong)] p-4 text-white sm:p-7">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
           <div className="flex flex-wrap items-center gap-2">
             <Badge
@@ -172,9 +135,9 @@ export default function MatchDetailPage() {
           </span>
         </div>
 
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6">
-          <div className="flex flex-col items-center gap-2 text-center sm:flex-row sm:justify-end sm:gap-4 sm:text-right">
-            <p className="order-2 font-display text-base font-bold sm:order-1 sm:text-xl">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 sm:gap-6">
+          <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:justify-end sm:gap-4 sm:text-right">
+            <p className="order-2 sport text-xl [overflow-wrap:anywhere] sm:order-1 sm:text-3xl">
               {match.homeTeam.name}
             </p>
             <TeamCrest team={match.homeTeam} size={52} className="order-1 sm:order-2" />
@@ -183,7 +146,7 @@ export default function MatchDetailPage() {
           <div className="text-center">
             {hasScore ? (
               <>
-                <p className="font-display text-3xl font-extrabold tabular-nums sm:text-5xl">
+                <p className="sport text-4xl tabular-nums sm:text-5xl">
                   {match.score.home}
                   <span className="mx-1.5 text-[#2FAEE0]">-</span>
                   {match.score.away}
@@ -197,7 +160,7 @@ export default function MatchDetailPage() {
               </>
             ) : (
               <div>
-                <p className="font-display text-2xl font-bold tabular-nums text-[#2FAEE0]">
+                <p className="sport text-3xl tabular-nums text-sky-200">
                   {dt.time}
                 </p>
                 <p className="text-xs text-slate-400">{dt.dateShort}</p>
@@ -205,9 +168,9 @@ export default function MatchDetailPage() {
             )}
           </div>
 
-          <div className="flex flex-col items-center gap-2 text-center sm:flex-row sm:justify-start sm:gap-4 sm:text-left">
+          <div className="flex min-w-0 flex-col items-center gap-2 text-center sm:flex-row sm:justify-start sm:gap-4 sm:text-left">
             <TeamCrest team={match.awayTeam} size={52} />
-            <p className="font-display text-base font-bold sm:text-xl">
+            <p className="sport text-xl [overflow-wrap:anywhere] sm:text-3xl">
               {match.awayTeam.name}
             </p>
           </div>

@@ -98,7 +98,7 @@ export function InstallPwaPrompt({
     <div
       className={cn(
         "relative rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)]/70 p-3 text-xs text-[var(--text)]",
-        layout === "banner" && "mb-4 flex items-center justify-between gap-3 lg:hidden",
+        layout === "banner" && "mt-6 flex flex-wrap items-center justify-between gap-3",
       )}
     >
       <div className={cn("min-w-0", layout === "sidebar" && "pr-5")}>

@@ -9,7 +9,8 @@ import {
 } from "./config";
 import {
   computeCompetitionRecords,
-  computeForm,
+  leagueProgress,
+  overviewForm,
   computeGoalTimingBuckets,
   computeOmOutcome,
   computeVenueSplit,
@@ -982,7 +983,7 @@ export function buildOverviewFromApi(
   squad: PlayerSummary[],
 ): OverviewData {
   const { heroMatch, lastResult, upcomingMatches } = getHeroAndSurroundingMatches(matches);
-  const recentForm = computeForm(matches, 10, "all");
+  const recentForm = overviewForm(matches);
   const allL1 = standings.ligue1?.split.all ?? [];
   const omIdx = allL1.findIndex((r) => r.team.id === OM_TEAM_ID);
   const start = Math.max(0, Math.min(omIdx - 2, allL1.length - 5));
@@ -1008,24 +1009,7 @@ export function buildStatsFromApi(
   const venueSplit = computeVenueSplit(matches);
   const goalTiming = computeGoalTimingBuckets([]);
 
-  const l1Finished = matches
-    .filter((m) => m.competition.key === "ligue1" && m.status.code === "FINISHED")
-    .sort((a, b) => new Date(a.dateUtc).getTime() - new Date(b.dateUtc).getTime());
-
-  let pts = 0;
-  const rankEvolution = l1Finished.map((m, i) => {
-    if (m.omOutcome === "W") pts += 3;
-    else if (m.omOutcome === "D") pts += 1;
-    const approxRank = Math.max(1, Math.min(18, 12 - Math.round((pts - (i + 1) * 1.2) / 1.8)));
-    return {
-      round: `J${i + 1}`,
-      roundNumber: i + 1,
-      rank: approxRank,
-      points: pts,
-      opponent: m.isHome ? m.awayTeam.shortName : m.homeTeam.shortName,
-      result: `${m.score.home ?? 0}-${m.score.away ?? 0}`,
-    };
-  });
+  const rankEvolution = leagueProgress(matches);
 
   return {
     records,

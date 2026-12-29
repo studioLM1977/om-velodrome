@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import {
   GoalTimingChart,
-  RankEvolutionChart,
+  PointsChart,
   VenueComparisonChart,
 } from "@/components/stats/StatsCharts";
 import {
@@ -18,48 +18,11 @@ import {
   Skeleton,
   Tabs,
 } from "@/components/ui/primitives";
-import type { CompetitionKey, DataEnvelope, StatsAnalytics } from "@/lib/football/types";
+import type { CompetitionKey, StatsAnalytics } from "@/lib/football/types";
 
 export default function StatsPage() {
-  const { season, refreshTick, reportMeta } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<StatsAnalytics> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { envelope, loading, error, loadData, season } = useFootballData<StatsAnalytics>("stats");
   const [selectedComp, setSelectedComp] = useState<CompetitionKey | "all">("all");
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/stats?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Erreur serveur (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<StatsAnalytics>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          season: json.season,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [season, refreshTick, loadData]);
 
   if (loading && !envelope) {
     return (
@@ -99,7 +62,7 @@ export default function StatsPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--text)] sm:text-3xl">
-            Statistiques &amp; Analytiques
+            Statistiques
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
             Saison {season}-{season + 1} · Performance globale et tendances
@@ -138,9 +101,9 @@ export default function StatsPage() {
               sub: `${activeRecord.competitionName}`,
             },
             {
-              label: "Clean sheets",
+              label: "Matchs sans but encaissé",
               value: String(activeRecord.cleanSheets),
-              sub: `${activeRecord.concededPerMatch} encaissé / m`,
+              sub: `${activeRecord.concededPerMatch} but encaissé par match`,
             },
             {
               label: "Buts / match",
@@ -184,7 +147,7 @@ export default function StatsPage() {
                   {v.won}V · {v.drawn}N · {v.lost}D ({v.winRate}%)
                 </p>
                 <p className="mt-0.5 tabular-nums text-[var(--accent-bright)]">
-                  {v.pointsPerMatch} pts / match · {v.cleanSheets} clean sheets
+                  {v.pointsPerMatch} pts / match · {v.cleanSheets} sans but encaissé
                 </p>
               </div>
             ))}
@@ -252,16 +215,16 @@ export default function StatsPage() {
         </Card>
       </div>
 
-      {/* Rank Evolution */}
+      {/* League points */}
       {data.rankEvolution.length > 0 && (
         <Card className="min-w-0 p-5">
           <h2 className="mb-1 font-display text-base font-semibold text-[var(--text)]">
-            Évolution du classement en Ligue 1
+            Points cumulés en Ligue 1
           </h2>
           <p className="mb-4 text-xs text-[var(--text-muted)]">
-            Position de l&apos;OM journée par journée (1er en haut).
+            Points gagnés sur le terrain, match après match, hors sanctions éventuelles.
           </p>
-          <RankEvolutionChart data={data.rankEvolution} />
+          <PointsChart data={data.rankEvolution} />
         </Card>
       )}
 
@@ -276,7 +239,7 @@ export default function StatsPage() {
             metric: (p: (typeof data.mostPlayed)[number]) =>
               p.totals.minutes > 0 ? `${p.totals.minutes}'` : `${p.totals.appearances} MJ`,
           },
-        ].map((board) => (
+        ].filter(board => board.items.length > 0).map((board) => (
           <Card key={board.title} className="min-w-0">
             <CardHeader>
               <CardTitle>{board.title}</CardTitle>

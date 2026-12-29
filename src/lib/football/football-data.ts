@@ -1,7 +1,8 @@
 import {
   buildHeroMatchContext,
   computeCompetitionRecords,
-  computeForm,
+  leagueProgress,
+  overviewForm,
   computeHalftimeGoalBuckets,
   computeOmOutcome,
   computeVenueSplit,
@@ -521,7 +522,7 @@ export async function fetchFdMatches(
   const res = await fdFetch<{ matches?: FdMatch[] }>(
     `teams/${OM_FOOTBALL_DATA_TEAM_ID}/matches`,
     { season },
-    { revalidateSeconds: 900, forceRefresh },
+    { revalidateSeconds: 60, forceRefresh },
   );
   return (res.matches ?? [])
     .map((m) => mapFdMatchToSummary(m, season))
@@ -536,7 +537,7 @@ export async function fetchFdMatchDetail(
   const raw = await fdFetch<FdMatch>(
     `matches/${matchId}`,
     undefined,
-    { revalidateSeconds: 300, forceRefresh },
+    { revalidateSeconds: 60, forceRefresh },
   );
   const summary = mapFdMatchToSummary(raw, season);
 
@@ -846,7 +847,7 @@ export function buildOverviewFromFd(
 ): OverviewData {
   const { heroMatch, lastResult, upcomingMatches } =
     getHeroAndSurroundingMatches(matches);
-  const recentForm = computeForm(matches, 10, "all");
+  const recentForm = overviewForm(matches);
   const allL1 = standings.ligue1?.split.all ?? [];
   const omIdx = allL1.findIndex((r) => r.team.id === OM_FOOTBALL_DATA_TEAM_ID);
   const start = Math.max(0, Math.min(omIdx - 2, allL1.length - 5));
@@ -888,27 +889,7 @@ export function buildStatsFromFd(
   const venueSplit = computeVenueSplit(matches);
   const goalTiming = computeHalftimeGoalBuckets(matches);
 
-  const l1Finished = matches
-    .filter((m) => m.competition.key === "ligue1" && m.status.code === "FINISHED")
-    .sort((a, b) => new Date(a.dateUtc).getTime() - new Date(b.dateUtc).getTime());
-
-  let pts = 0;
-  const rankEvolution = l1Finished.map((m, i) => {
-    if (m.omOutcome === "W") pts += 3;
-    else if (m.omOutcome === "D") pts += 1;
-    const approxRank = Math.max(
-      1,
-      Math.min(18, 12 - Math.round((pts - (i + 1) * 1.2) / 1.8)),
-    );
-    return {
-      round: `J${i + 1}`,
-      roundNumber: i + 1,
-      rank: approxRank,
-      points: pts,
-      opponent: m.isHome ? m.awayTeam.shortName : m.homeTeam.shortName,
-      result: `${m.score.home ?? 0}-${m.score.away ?? 0}`,
-    };
-  });
+  const rankEvolution = leagueProgress(matches);
 
   return {
     records,

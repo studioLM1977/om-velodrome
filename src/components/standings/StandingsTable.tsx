@@ -34,6 +34,7 @@ export function StandingsTable({
   rows: StandingRow[];
   mode: "ligue1" | "europe";
 }) {
+  const [expanded, setExpanded] = React.useState(false);
   const legend =
     mode === "ligue1"
       ? [
@@ -52,9 +53,13 @@ export function StandingsTable({
 
   return (
     <div className="space-y-4">
+      <button type="button" className="rounded-lg bg-[var(--accent-soft)] px-3 py-2.5 text-xs font-semibold text-[var(--accent-bright)] md:hidden"
+        aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Vue compacte" : "Voir toutes les colonnes"}
+      </button>
       <div className="velodrome-card overflow-hidden rounded-2xl">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-xs sm:text-sm">
+          <table className={cn("w-full text-left text-xs sm:text-sm", expanded ? "min-w-[700px]" : "compact-table md:min-w-[700px]")}>
             <thead>
               <tr className="border-b border-[var(--border)] bg-[var(--surface-elevated)]/65 text-[11px] font-semibold tracking-wider text-[var(--text-subtle)] uppercase">
                 <th className="w-16 py-3 pr-2 pl-4">Rang</th>
@@ -100,7 +105,7 @@ export function StandingsTable({
                   <td className="py-3 pl-2">
                     <div className="flex items-center gap-2.5">
                       <TeamCrest team={row.team} size={24} />
-                      <span className="truncate text-[var(--text)]">
+                      <span className="truncate text-[var(--text)]" title={row.team.name}>
                         {row.team.name}
                       </span>
                     </div>

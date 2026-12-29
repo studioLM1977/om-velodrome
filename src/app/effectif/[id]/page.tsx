@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
-import { useAppContext } from "@/components/layout/AppProvider";
+import { useFootballData } from "@/components/layout/useFootballData";
 import { PlayerRadarCompare } from "@/components/squad/PlayerRadarCompare";
 import {
   Badge,
@@ -14,49 +14,12 @@ import {
   Skeleton,
 } from "@/components/ui/primitives";
 import { formatDateInTimeZone } from "@/lib/football/dates";
-import type { DataEnvelope, PlayerDetail } from "@/lib/football/types";
+import type { PlayerDetail } from "@/lib/football/types";
 
 export default function PlayerDetailPage() {
   const params = useParams<{ id: string }>();
   const playerId = params.id;
-  const { season, refreshTick, reportMeta, timeZone } = useAppContext();
-  const [envelope, setEnvelope] = useState<DataEnvelope<PlayerDetail | null> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadData = useCallback(
-    async (forceRefresh = false) => {
-      if (!playerId) return;
-      try {
-        setError(null);
-        const res = await fetch(
-          `/api/om/squad/${playerId}?season=${season}${forceRefresh ? "&refresh=1" : ""}`,
-        );
-        if (!res.ok) throw new Error(`Joueur introuvable (${res.status})`);
-        const json = (await res.json()) as DataEnvelope<PlayerDetail | null>;
-        setEnvelope(json);
-        reportMeta({
-          updatedAt: json.updatedAt,
-          source: json.source,
-          availableSeasons: json.availableSeasons,
-          hasLiveMatch: json.hasLiveMatch,
-          notice: json.notice ?? null,
-        });
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Erreur inconnue");
-      } finally {
-        setLoading(false);
-      }
-    },
-    [playerId, season, reportMeta],
-  );
-
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void loadData(refreshTick > 0);
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [playerId, season, refreshTick, loadData]);
+  const { envelope, loading, error, loadData, timeZone } = useFootballData<PlayerDetail | null>(`squad/${playerId}`);
 
   if (loading && !envelope) {
     return (

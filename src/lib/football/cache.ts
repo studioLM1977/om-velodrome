@@ -37,8 +37,8 @@ export interface CacheResult<T> {
   stale?: boolean;
 }
 
-export interface GetOrSetOptions {
-  ttlMs: number;
+export interface GetOrSetOptions<T = unknown> {
+  ttlMs: number | ((value: T) => number);
   forceRefresh?: boolean;
   now?: number;
   cooldownMs?: number;
@@ -47,7 +47,7 @@ export interface GetOrSetOptions {
 export async function getOrSetCache<T>(
   key: string,
   fetcher: () => Promise<T>,
-  options: GetOrSetOptions,
+  options: GetOrSetOptions<T>,
 ): Promise<CacheResult<T>> {
   const store = getStore();
   const now = options.now ?? Date.now();
@@ -83,7 +83,7 @@ export async function getOrSetCache<T>(
       store.entries.set(key, {
         value,
         updatedAt: finishedAt,
-        expiresAt: finishedAt + options.ttlMs,
+        expiresAt: finishedAt + (typeof options.ttlMs === "function" ? options.ttlMs(value) : options.ttlMs),
       });
       return {
         value,
