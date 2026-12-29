@@ -38,6 +38,7 @@ const OM_BRAND_TEAM = {
   id: 81,
   name: "Olympique de Marseille",
   shortName: "OM",
+  logo: "/icons/om-logo-2026.svg",
   primaryColor: "#009FE3",
   isOm: true,
 };

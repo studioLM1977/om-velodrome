@@ -29,8 +29,8 @@ export const metadata: Metadata = {
     title: "OM Vélodrome",
   },
   icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/apple-touch-icon.png",
+    icon: "/icons/icon-192.png?v=2026",
+    apple: "/icons/apple-touch-icon.png?v=2026",
   },
 };
 

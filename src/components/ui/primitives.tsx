@@ -250,6 +250,20 @@ export function TeamCrest({
 }) {
   const [imgFailed, setImgFailed] = useState(false);
 
+  if (team.isOm && !imgFailed) {
+    return (
+      <img
+        src="/icons/om-logo-2026.svg"
+        alt={team.name}
+        width={size}
+        height={size}
+        onError={() => setImgFailed(true)}
+        className={cn("shrink-0 object-contain", className)}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+
   if (team.logo && !imgFailed) {
     return (
       <img
