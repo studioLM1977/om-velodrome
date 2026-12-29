@@ -119,7 +119,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-[var(--text)]">
-                {source === "demo" ? "Mode démo" : "API-Football"}
+                {source === "football-data"
+                  ? "football-data.org"
+                  : source === "api-football"
+                    ? "API-Football"
+                    : "Mode démo"}
               </span>
               <span
                 className={cn(

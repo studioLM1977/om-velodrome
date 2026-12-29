@@ -12,6 +12,17 @@ import {
   type PlanSeasonRange,
 } from "./api-football";
 import {
+  buildClubInfoFromFd,
+  buildOverviewFromFd,
+  buildPlayerDetailFromFd,
+  buildStatsFromFd,
+  fetchFdMatchDetail,
+  fetchFdMatches,
+  fetchFdSquad,
+  fetchFdStandings,
+  fetchFdTeam,
+} from "./football-data";
+import {
   TTL_LIVE_MS,
   TTL_MATCHES_MS,
   TTL_SQUAD_MS,
@@ -19,7 +30,7 @@ import {
   getCacheEntryMeta,
   getOrSetCache,
 } from "./cache";
-import { getCurrentFootballSeason, isDemoMode } from "./config";
+import { getCurrentFootballSeason, resolveActiveProvider } from "./config";
 import {
   getDemoAvailableSeasons,
   getDemoClubInfo,
@@ -36,6 +47,7 @@ import type {
   ClubInfo,
   CompetitionMeta,
   DataEnvelope,
+  DataSource,
   MatchDetail,
   MatchSummary,
   OverviewData,
@@ -102,24 +114,53 @@ async function recordRangeIfPresent(message: string): Promise<PlanSeasonRange | 
 }
 
 interface ResolvedContext {
-  source: "api-football" | "demo";
+  source: DataSource;
   competitions: CompetitionMeta[];
   availableSeasons: number[];
   effectiveSeason: number;
   notice?: string;
+  fdTeamRaw?: Awaited<ReturnType<typeof fetchFdTeam>>["raw"];
 }
 
 async function resolveContext(
   season: number,
   forceRefresh: boolean,
 ): Promise<ResolvedContext> {
-  if (isDemoMode()) {
+  const active = resolveActiveProvider();
+
+  if (active === "demo") {
     return {
       source: "demo",
       competitions: getDemoCompetitions(),
       availableSeasons: getDemoAvailableSeasons(),
       effectiveSeason: season,
     };
+  }
+
+  if (active === "football-data") {
+    try {
+      const res = await getOrSetCache(
+        "fd:team",
+        () => fetchFdTeam(),
+        { ttlMs: TTL_SQUAD_MS, forceRefresh },
+      );
+      return {
+        source: "football-data",
+        competitions: res.value.competitions,
+        availableSeasons: res.value.availableSeasons,
+        effectiveSeason: season,
+        fdTeamRaw: res.value.raw,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Erreur football-data.org";
+      return {
+        source: "demo",
+        competitions: getDemoCompetitions(),
+        availableSeasons: getDemoAvailableSeasons(),
+        effectiveSeason: season,
+        notice: `football-data.org indisponible (${message}) — bascule temporaire en mode démo.`,
+      };
+    }
   }
 
   const knownRange = getStoredPlanRange();
@@ -184,7 +225,7 @@ function makeEnvelope<T>(
   data: T,
   updatedAtMs: number,
   ctx: {
-    source: "api-football" | "demo";
+    source: DataSource;
     competitions: CompetitionMeta[];
     availableSeasons: number[];
     notice?: string;
@@ -226,6 +267,41 @@ export async function getMatchesEnvelope(
       targetSeason,
       cached.value.some((m) => m.status.isLive),
     );
+  }
+
+  if (ctx.source === "football-data") {
+    try {
+      const cached = await getOrSetCache(
+        `fd:matches:${targetSeason}`,
+        () => fetchFdMatches(targetSeason),
+        { ttlMs: TTL_MATCHES_MS, forceRefresh },
+      );
+      const hasLive = cached.value.some((m) => m.status.isLive);
+      const liveAdjusted = hasLive
+        ? await getOrSetCache(
+            `fd:matches-live:${targetSeason}`,
+            () => fetchFdMatches(targetSeason),
+            { ttlMs: TTL_LIVE_MS, forceRefresh },
+          )
+        : cached;
+      return makeEnvelope(
+        liveAdjusted.value,
+        liveAdjusted.updatedAt,
+        ctx,
+        targetSeason,
+        liveAdjusted.value.some((m) => m.status.isLive),
+        liveAdjusted.stale,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erreur football-data.org";
+      return makeEnvelope(
+        getDemoMatches(targetSeason),
+        Date.now(),
+        { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
+        targetSeason,
+        false,
+      );
+    }
   }
 
   const loadForSeason = async (s: number, refreshFlag: boolean) => {
@@ -280,9 +356,8 @@ export async function getMatchesEnvelope(
       }
     }
 
-    const demoMatches = getDemoMatches(targetSeason);
     return makeEnvelope(
-      demoMatches,
+      getDemoMatches(targetSeason),
       Date.now(),
       { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
       targetSeason,
@@ -312,6 +387,34 @@ export async function getMatchDetailEnvelope(
       cached.value?.season ?? targetSeason,
       Boolean(cached.value?.status.isLive),
     );
+  }
+
+  if (ctx.source === "football-data") {
+    try {
+      const cached = await getOrSetCache(
+        `fd:match:${matchId}`,
+        () => fetchFdMatchDetail(matchId, targetSeason),
+        { ttlMs: TTL_MATCHES_MS, forceRefresh },
+      );
+      return makeEnvelope(
+        cached.value,
+        cached.updatedAt,
+        ctx,
+        cached.value?.season ?? targetSeason,
+        Boolean(cached.value?.status.isLive),
+        cached.stale,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erreur football-data.org";
+      const demo = getDemoMatchDetail(matchId);
+      return makeEnvelope(
+        demo,
+        Date.now(),
+        { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
+        demo?.season ?? targetSeason,
+        false,
+      );
+    }
   }
 
   try {
@@ -355,6 +458,33 @@ export async function getStandingsEnvelope(
       { ttlMs: TTL_STANDINGS_MS, forceRefresh },
     );
     return makeEnvelope(cached.value, cached.updatedAt, ctx, targetSeason, false);
+  }
+
+  if (ctx.source === "football-data") {
+    try {
+      const cached = await getOrSetCache(
+        `fd:standings:${targetSeason}`,
+        () => fetchFdStandings(targetSeason, ctx.fdTeamRaw?.runningCompetitions ?? []),
+        { ttlMs: TTL_STANDINGS_MS, forceRefresh },
+      );
+      return makeEnvelope(
+        cached.value,
+        cached.updatedAt,
+        ctx,
+        targetSeason,
+        false,
+        cached.stale,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erreur football-data.org";
+      return makeEnvelope(
+        getDemoStandings(targetSeason),
+        Date.now(),
+        { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
+        targetSeason,
+        false,
+      );
+    }
   }
 
   try {
@@ -428,6 +558,34 @@ export async function getSquadEnvelope(
     return makeEnvelope(cached.value, cached.updatedAt, ctx, targetSeason, false);
   }
 
+  if (ctx.source === "football-data" && ctx.fdTeamRaw) {
+    try {
+      const teamRaw = ctx.fdTeamRaw;
+      const cached = await getOrSetCache(
+        `fd:squad:${targetSeason}`,
+        () => fetchFdSquad(targetSeason, teamRaw, teamRaw.runningCompetitions ?? []),
+        { ttlMs: TTL_SQUAD_MS, forceRefresh },
+      );
+      return makeEnvelope(
+        cached.value,
+        cached.updatedAt,
+        ctx,
+        targetSeason,
+        false,
+        cached.stale,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Erreur football-data.org";
+      return makeEnvelope(
+        getDemoSquad(targetSeason),
+        Date.now(),
+        { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
+        targetSeason,
+        false,
+      );
+    }
+  }
+
   try {
     const cached = await getOrSetCache(
       `api:squad:${targetSeason}`,
@@ -495,6 +653,12 @@ export async function getPlayerDetailEnvelope(
       data: getDemoPlayerDetail(playerId, squadEnv.season),
     };
   }
+  if (squadEnv.source === "football-data") {
+    return {
+      ...squadEnv,
+      data: buildPlayerDetailFromFd(playerId, squadEnv.data),
+    };
+  }
   return {
     ...squadEnv,
     data: buildPlayerDetailFromApi(playerId, squadEnv.data),
@@ -528,7 +692,11 @@ export async function getOverviewEnvelope(
     );
   }
 
-  const data = buildOverviewFromApi(matchesEnv.data, standingsEnv.data, squadEnv.data);
+  const data =
+    matchesEnv.source === "football-data"
+      ? buildOverviewFromFd(matchesEnv.data, standingsEnv.data, squadEnv.data)
+      : buildOverviewFromApi(matchesEnv.data, standingsEnv.data, squadEnv.data);
+
   return makeEnvelope(
     data,
     new Date(matchesEnv.updatedAt).getTime(),
@@ -560,7 +728,10 @@ export async function getStatsEnvelope(
   }
   return {
     ...matchesEnv,
-    data: buildStatsFromApi(matchesEnv.data, squadEnv.data),
+    data:
+      matchesEnv.source === "football-data"
+        ? buildStatsFromFd(matchesEnv.data, squadEnv.data)
+        : buildStatsFromApi(matchesEnv.data, squadEnv.data),
   };
 }
 
@@ -568,14 +739,33 @@ export async function getClubInfoEnvelope(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
 ): Promise<DataEnvelope<ClubInfo>> {
-  const standingsEnv = await getStandingsEnvelope(season, forceRefresh);
+  const ctx = await resolveContext(season, forceRefresh);
+  const standingsEnv = await getStandingsEnvelope(ctx.effectiveSeason, forceRefresh);
   const effectiveSeason = standingsEnv.season;
+
   if (standingsEnv.source === "demo") {
     return {
       ...standingsEnv,
       data: getDemoClubInfo(effectiveSeason),
     };
   }
+
+  if (standingsEnv.source === "football-data" && ctx.fdTeamRaw) {
+    return makeEnvelope(
+      buildClubInfoFromFd(effectiveSeason, ctx.fdTeamRaw, standingsEnv.data),
+      new Date(standingsEnv.updatedAt).getTime(),
+      {
+        source: "football-data",
+        competitions: standingsEnv.competitions,
+        availableSeasons: standingsEnv.availableSeasons,
+        notice: standingsEnv.notice,
+      },
+      effectiveSeason,
+      false,
+      standingsEnv.stale,
+    );
+  }
+
   const club = await getOrSetCache(
     `api:club:${effectiveSeason}`,
     () => fetchApiClubInfo(effectiveSeason, standingsEnv.data),

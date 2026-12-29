@@ -9,6 +9,8 @@ import React, {
   useState,
 } from "react";
 
+import type { DataSource } from "@/lib/football/types";
+
 export type ThemeMode = "dark" | "light";
 
 interface AppContextValue {
@@ -19,7 +21,7 @@ interface AppContextValue {
   availableSeasons: number[];
   setAvailableSeasons: (seasons: number[]) => void;
   updatedAt: string | null;
-  source: "api-football" | "demo";
+  source: DataSource;
   hasLiveMatch: boolean;
   notice: string | null;
   refreshTick: number;
@@ -27,7 +29,7 @@ interface AppContextValue {
   triggerRefresh: () => void;
   reportMeta: (meta: {
     updatedAt?: string;
-    source?: "api-football" | "demo";
+    source?: DataSource;
     season?: number;
     availableSeasons?: number[];
     hasLiveMatch?: boolean;
@@ -53,7 +55,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return [cur, cur - 1];
   });
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [source, setSource] = useState<"api-football" | "demo">("demo");
+  const [source, setSource] = useState<DataSource>("demo");
   const [hasLiveMatch, setHasLiveMatch] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState<number>(0);
@@ -144,7 +146,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const reportMeta = useCallback(
     (meta: {
       updatedAt?: string;
-      source?: "api-football" | "demo";
+      source?: DataSource;
       season?: number;
       availableSeasons?: number[];
       hasLiveMatch?: boolean;

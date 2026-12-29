@@ -1,4 +1,7 @@
 export const OM_TEAM_ID = Number(process.env.OM_TEAM_ID || 81);
+export const OM_FOOTBALL_DATA_TEAM_ID = Number(
+  process.env.OM_FOOTBALL_DATA_TEAM_ID || 516,
+);
 export const LIGUE1_LEAGUE_ID = 61;
 export const COUPE_DE_FRANCE_ID = 66;
 export const EUROPEAN_LEAGUE_IDS = [2, 3, 848] as const;
@@ -6,6 +9,10 @@ export const EUROPEAN_LEAGUE_IDS = [2, 3, 848] as const;
 export const DEFAULT_API_BASE_URL =
   process.env.FOOTBALL_API_BASE_URL?.trim() ||
   "https://v3.football.api-sports.io";
+
+export const FOOTBALL_DATA_BASE_URL =
+  process.env.FOOTBALL_DATA_BASE_URL?.trim() ||
+  "https://api.football-data.org/v4";
 
 export const DEFAULT_TIMEZONE =
   process.env.OM_DEFAULT_TIMEZONE?.trim() || "Europe/Paris";
@@ -40,6 +47,28 @@ export function getApiFootballKey(): string | null {
   return key && key.length > 0 ? key : null;
 }
 
+export function getFootballDataApiKey(): string | null {
+  const key = process.env.FOOTBALL_DATA_API_KEY?.trim();
+  return key && key.length > 0 ? key : null;
+}
+
+export function resolveActiveProvider(): "football-data" | "api-football" | "demo" {
+  const explicit = process.env.FOOTBALL_PROVIDER?.trim().toLowerCase();
+  if (explicit === "football-data" && getFootballDataApiKey()) {
+    return "football-data";
+  }
+  if (explicit === "api-football" && getApiFootballKey()) {
+    return "api-football";
+  }
+  if (explicit === "demo") {
+    return "demo";
+  }
+
+  if (getFootballDataApiKey()) return "football-data";
+  if (getApiFootballKey()) return "api-football";
+  return "demo";
+}
+
 export function isDemoMode(): boolean {
-  return getApiFootballKey() === null;
+  return resolveActiveProvider() === "demo";
 }

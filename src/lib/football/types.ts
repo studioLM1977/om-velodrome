@@ -408,10 +408,12 @@ export interface SearchResultItem {
   badge?: string;
 }
 
+export type DataSource = "football-data" | "api-football" | "demo";
+
 export interface DataEnvelope<T> {
   data: T;
   updatedAt: string;
-  source: "api-football" | "demo";
+  source: DataSource;
   season: number;
   availableSeasons: number[];
   competitions: CompetitionMeta[];
