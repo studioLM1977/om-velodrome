@@ -8,12 +8,15 @@ import {
   fetchApiMatches,
   fetchApiSquad,
   fetchApiStandings,
+  parsePlanSeasonRange,
+  type PlanSeasonRange,
 } from "./api-football";
 import {
   TTL_LIVE_MS,
   TTL_MATCHES_MS,
   TTL_SQUAD_MS,
   TTL_STANDINGS_MS,
+  getCacheEntryMeta,
   getOrSetCache,
 } from "./cache";
 import { getCurrentFootballSeason, isDemoMode } from "./config";
@@ -43,27 +46,92 @@ import type {
   StatsAnalytics,
 } from "./types";
 
-async function resolveContext(
+const PLAN_RANGE_CACHE_KEY = "api:plan-season-range";
+const globalPlanRangeKey = "__om_velodrome_plan_range__";
+
+function getStoredPlanRange(): PlanSeasonRange | null {
+  const meta = getCacheEntryMeta(PLAN_RANGE_CACHE_KEY);
+  if (!meta || Date.now() >= meta.expiresAt) return null;
+  const g = globalThis as unknown as Record<string, PlanSeasonRange | undefined>;
+  return g[globalPlanRangeKey] ?? null;
+}
+
+async function savePlanRange(range: PlanSeasonRange): Promise<void> {
+  const g = globalThis as unknown as Record<string, PlanSeasonRange | undefined>;
+  g[globalPlanRangeKey] = range;
+  await getOrSetCache(PLAN_RANGE_CACHE_KEY, async () => range, {
+    ttlMs: TTL_SQUAD_MS,
+    forceRefresh: true,
+    cooldownMs: 0,
+  });
+}
+
+function clampSeasonToRange(
   season: number,
-  forceRefresh: boolean,
-): Promise<{
+  range: PlanSeasonRange | null,
+): {
+  effectiveSeason: number;
+  planSeasons: number[] | null;
+  planNotice?: string;
+} {
+  if (!range) {
+    return { effectiveSeason: season, planSeasons: null };
+  }
+  const planSeasons: number[] = [];
+  for (let y = range.max; y >= range.min; y -= 1) {
+    planSeasons.push(y);
+  }
+  const clamped = Math.min(Math.max(season, range.min), range.max);
+  if (clamped !== season) {
+    return {
+      effectiveSeason: clamped,
+      planSeasons,
+      planNotice: `Plan gratuit API-Football : saisons ${range.min}-${range.min + 1} à ${range.max}-${range.max + 1} accessibles (saison ${clamped}-${clamped + 1} affichée).`,
+    };
+  }
+  return { effectiveSeason: clamped, planSeasons };
+}
+
+async function recordRangeIfPresent(message: string): Promise<PlanSeasonRange | null> {
+  const parsed = parsePlanSeasonRange(message);
+  if (parsed) {
+    await savePlanRange(parsed);
+    return parsed;
+  }
+  return null;
+}
+
+interface ResolvedContext {
   source: "api-football" | "demo";
   competitions: CompetitionMeta[];
   availableSeasons: number[];
+  effectiveSeason: number;
   notice?: string;
-}> {
+}
+
+async function resolveContext(
+  season: number,
+  forceRefresh: boolean,
+): Promise<ResolvedContext> {
   if (isDemoMode()) {
     return {
       source: "demo",
       competitions: getDemoCompetitions(),
       availableSeasons: getDemoAvailableSeasons(),
+      effectiveSeason: season,
     };
   }
 
+  const knownRange = getStoredPlanRange();
+  const { effectiveSeason, planSeasons, planNotice } = clampSeasonToRange(
+    season,
+    knownRange,
+  );
+
   try {
     const res = await getOrSetCache(
-      `meta:${season}`,
-      () => fetchApiCompetitions(season),
+      `meta:${effectiveSeason}`,
+      () => fetchApiCompetitions(effectiveSeason),
       { ttlMs: TTL_SQUAD_MS, forceRefresh },
     );
     return {
@@ -72,14 +140,41 @@ async function resolveContext(
         res.value.competitions.length > 0
           ? res.value.competitions
           : getDemoCompetitions(),
-      availableSeasons: res.value.availableSeasons,
+      availableSeasons: planSeasons ?? res.value.availableSeasons,
+      effectiveSeason,
+      notice: planNotice,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erreur API-Football";
+    const parsedRange = await recordRangeIfPresent(message);
+    if (parsedRange) {
+      const retryClamp = clampSeasonToRange(season, parsedRange);
+      try {
+        const res = await getOrSetCache(
+          `meta:${retryClamp.effectiveSeason}`,
+          () => fetchApiCompetitions(retryClamp.effectiveSeason),
+          { ttlMs: TTL_SQUAD_MS, forceRefresh: false },
+        );
+        return {
+          source: "api-football",
+          competitions:
+            res.value.competitions.length > 0
+              ? res.value.competitions
+              : getDemoCompetitions(),
+          availableSeasons: retryClamp.planSeasons ?? res.value.availableSeasons,
+          effectiveSeason: retryClamp.effectiveSeason,
+          notice: retryClamp.planNotice,
+        };
+      } catch {
+        // Fall through to demo fallback below
+      }
+    }
+
     return {
       source: "demo",
       competitions: getDemoCompetitions(),
       availableSeasons: getDemoAvailableSeasons(),
+      effectiveSeason: season,
       notice: `API indisponible (${message}) — bascule temporaire en mode démo.`,
     };
   }
@@ -116,52 +211,81 @@ export async function getMatchesEnvelope(
   forceRefresh = false,
 ): Promise<DataEnvelope<MatchSummary[]>> {
   const ctx = await resolveContext(season, forceRefresh);
+  const targetSeason = ctx.effectiveSeason;
+
   if (ctx.source === "demo") {
     const cached = await getOrSetCache(
-      `demo:matches:${season}`,
-      async () => getDemoMatches(season),
+      `demo:matches:${targetSeason}`,
+      async () => getDemoMatches(targetSeason),
       { ttlMs: TTL_MATCHES_MS, forceRefresh },
     );
     return makeEnvelope(
       cached.value,
       cached.updatedAt,
       ctx,
-      season,
+      targetSeason,
       cached.value.some((m) => m.status.isLive),
     );
   }
 
-  try {
+  const loadForSeason = async (s: number, refreshFlag: boolean) => {
     const cached = await getOrSetCache(
-      `api:matches:${season}`,
-      () => fetchApiMatches(season),
-      { ttlMs: TTL_MATCHES_MS, forceRefresh },
+      `api:matches:${s}`,
+      () => fetchApiMatches(s),
+      { ttlMs: TTL_MATCHES_MS, forceRefresh: refreshFlag },
     );
     const hasLive = cached.value.some((m) => m.status.isLive);
-    // Re-check with shorter TTL when a live match is ongoing
-    const liveAdjusted = hasLive
-      ? await getOrSetCache(
-          `api:matches-live:${season}`,
-          () => fetchApiMatches(season),
-          { ttlMs: TTL_LIVE_MS, forceRefresh },
-        )
-      : cached;
+    if (!hasLive) return cached;
+    return getOrSetCache(
+      `api:matches-live:${s}`,
+      () => fetchApiMatches(s),
+      { ttlMs: TTL_LIVE_MS, forceRefresh: refreshFlag },
+    );
+  };
+
+  try {
+    const res = await loadForSeason(targetSeason, forceRefresh);
     return makeEnvelope(
-      liveAdjusted.value,
-      liveAdjusted.updatedAt,
+      res.value,
+      res.updatedAt,
       ctx,
-      season,
-      liveAdjusted.value.some((m) => m.status.isLive),
-      liveAdjusted.stale,
+      targetSeason,
+      res.value.some((m) => m.status.isLive),
+      res.stale,
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur API-Football";
-    const demoMatches = getDemoMatches(season);
+    const parsedRange = await recordRangeIfPresent(msg);
+    if (parsedRange) {
+      const clamped = clampSeasonToRange(targetSeason, parsedRange);
+      if (clamped.effectiveSeason !== targetSeason) {
+        try {
+          const retryCtx = await resolveContext(clamped.effectiveSeason, false);
+          const retryRes = await loadForSeason(clamped.effectiveSeason, false);
+          return makeEnvelope(
+            retryRes.value,
+            retryRes.updatedAt,
+            {
+              ...retryCtx,
+              availableSeasons: clamped.planSeasons ?? retryCtx.availableSeasons,
+              notice: clamped.planNotice ?? retryCtx.notice,
+            },
+            clamped.effectiveSeason,
+            retryRes.value.some((m) => m.status.isLive),
+            retryRes.stale,
+          );
+        } catch {
+          // Fall through to demo fallback
+        }
+      }
+    }
+
+    const demoMatches = getDemoMatches(targetSeason);
     return makeEnvelope(
       demoMatches,
       Date.now(),
       { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
-      season,
+      targetSeason,
       false,
     );
   }
@@ -173,6 +297,8 @@ export async function getMatchDetailEnvelope(
   forceRefresh = false,
 ): Promise<DataEnvelope<MatchDetail | null>> {
   const ctx = await resolveContext(season, false);
+  const targetSeason = ctx.effectiveSeason;
+
   if (ctx.source === "demo") {
     const cached = await getOrSetCache(
       `demo:match:${matchId}`,
@@ -183,7 +309,7 @@ export async function getMatchDetailEnvelope(
       cached.value,
       cached.updatedAt,
       ctx,
-      cached.value?.season ?? season,
+      cached.value?.season ?? targetSeason,
       Boolean(cached.value?.status.isLive),
     );
   }
@@ -198,7 +324,7 @@ export async function getMatchDetailEnvelope(
       cached.value,
       cached.updatedAt,
       ctx,
-      cached.value?.season ?? season,
+      cached.value?.season ?? targetSeason,
       Boolean(cached.value?.status.isLive),
       cached.stale,
     );
@@ -209,7 +335,7 @@ export async function getMatchDetailEnvelope(
       demo,
       Date.now(),
       { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
-      demo?.season ?? season,
+      demo?.season ?? targetSeason,
       false,
     );
   }
@@ -220,36 +346,67 @@ export async function getStandingsEnvelope(
   forceRefresh = false,
 ): Promise<DataEnvelope<StandingsBundle>> {
   const ctx = await resolveContext(season, forceRefresh);
+  const targetSeason = ctx.effectiveSeason;
+
   if (ctx.source === "demo") {
     const cached = await getOrSetCache(
-      `demo:standings:${season}`,
-      async () => getDemoStandings(season),
+      `demo:standings:${targetSeason}`,
+      async () => getDemoStandings(targetSeason),
       { ttlMs: TTL_STANDINGS_MS, forceRefresh },
     );
-    return makeEnvelope(cached.value, cached.updatedAt, ctx, season, false);
+    return makeEnvelope(cached.value, cached.updatedAt, ctx, targetSeason, false);
   }
 
   try {
     const cached = await getOrSetCache(
-      `api:standings:${season}`,
-      () => fetchApiStandings(season, ctx.competitions),
+      `api:standings:${targetSeason}`,
+      () => fetchApiStandings(targetSeason, ctx.competitions),
       { ttlMs: TTL_STANDINGS_MS, forceRefresh },
     );
     return makeEnvelope(
       cached.value,
       cached.updatedAt,
       ctx,
-      season,
+      targetSeason,
       false,
       cached.stale,
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur API-Football";
+    const parsedRange = await recordRangeIfPresent(msg);
+    if (parsedRange) {
+      const clamped = clampSeasonToRange(targetSeason, parsedRange);
+      if (clamped.effectiveSeason !== targetSeason) {
+        try {
+          const retryCtx = await resolveContext(clamped.effectiveSeason, false);
+          const retryRes = await getOrSetCache(
+            `api:standings:${clamped.effectiveSeason}`,
+            () => fetchApiStandings(clamped.effectiveSeason, retryCtx.competitions),
+            { ttlMs: TTL_STANDINGS_MS, forceRefresh: false },
+          );
+          return makeEnvelope(
+            retryRes.value,
+            retryRes.updatedAt,
+            {
+              ...retryCtx,
+              availableSeasons: clamped.planSeasons ?? retryCtx.availableSeasons,
+              notice: clamped.planNotice ?? retryCtx.notice,
+            },
+            clamped.effectiveSeason,
+            false,
+            retryRes.stale,
+          );
+        } catch {
+          // Fall through to demo fallback
+        }
+      }
+    }
+
     return makeEnvelope(
-      getDemoStandings(season),
+      getDemoStandings(targetSeason),
       Date.now(),
       { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
-      season,
+      targetSeason,
       false,
     );
   }
@@ -260,36 +417,67 @@ export async function getSquadEnvelope(
   forceRefresh = false,
 ): Promise<DataEnvelope<PlayerSummary[]>> {
   const ctx = await resolveContext(season, forceRefresh);
+  const targetSeason = ctx.effectiveSeason;
+
   if (ctx.source === "demo") {
     const cached = await getOrSetCache(
-      `demo:squad:${season}`,
-      async () => getDemoSquad(season),
+      `demo:squad:${targetSeason}`,
+      async () => getDemoSquad(targetSeason),
       { ttlMs: TTL_SQUAD_MS, forceRefresh },
     );
-    return makeEnvelope(cached.value, cached.updatedAt, ctx, season, false);
+    return makeEnvelope(cached.value, cached.updatedAt, ctx, targetSeason, false);
   }
 
   try {
     const cached = await getOrSetCache(
-      `api:squad:${season}`,
-      () => fetchApiSquad(season),
+      `api:squad:${targetSeason}`,
+      () => fetchApiSquad(targetSeason),
       { ttlMs: TTL_SQUAD_MS, forceRefresh },
     );
     return makeEnvelope(
       cached.value,
       cached.updatedAt,
       ctx,
-      season,
+      targetSeason,
       false,
       cached.stale,
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Erreur API-Football";
+    const parsedRange = await recordRangeIfPresent(msg);
+    if (parsedRange) {
+      const clamped = clampSeasonToRange(targetSeason, parsedRange);
+      if (clamped.effectiveSeason !== targetSeason) {
+        try {
+          const retryCtx = await resolveContext(clamped.effectiveSeason, false);
+          const retryRes = await getOrSetCache(
+            `api:squad:${clamped.effectiveSeason}`,
+            () => fetchApiSquad(clamped.effectiveSeason),
+            { ttlMs: TTL_SQUAD_MS, forceRefresh: false },
+          );
+          return makeEnvelope(
+            retryRes.value,
+            retryRes.updatedAt,
+            {
+              ...retryCtx,
+              availableSeasons: clamped.planSeasons ?? retryCtx.availableSeasons,
+              notice: clamped.planNotice ?? retryCtx.notice,
+            },
+            clamped.effectiveSeason,
+            false,
+            retryRes.stale,
+          );
+        } catch {
+          // Fall through to demo fallback
+        }
+      }
+    }
+
     return makeEnvelope(
-      getDemoSquad(season),
+      getDemoSquad(targetSeason),
       Date.now(),
       { ...ctx, source: "demo", notice: `Fallback démo (${msg}).` },
-      season,
+      targetSeason,
       false,
     );
   }
@@ -304,7 +492,7 @@ export async function getPlayerDetailEnvelope(
   if (squadEnv.source === "demo") {
     return {
       ...squadEnv,
-      data: getDemoPlayerDetail(playerId, season),
+      data: getDemoPlayerDetail(playerId, squadEnv.season),
     };
   }
   return {
@@ -317,14 +505,15 @@ export async function getOverviewEnvelope(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
 ): Promise<DataEnvelope<OverviewData>> {
-  const [matchesEnv, standingsEnv, squadEnv] = await Promise.all([
-    getMatchesEnvelope(season, forceRefresh),
-    getStandingsEnvelope(season, forceRefresh),
-    getSquadEnvelope(season, forceRefresh),
+  const matchesEnv = await getMatchesEnvelope(season, forceRefresh);
+  const effectiveSeason = matchesEnv.season;
+  const [standingsEnv, squadEnv] = await Promise.all([
+    getStandingsEnvelope(effectiveSeason, forceRefresh),
+    getSquadEnvelope(effectiveSeason, forceRefresh),
   ]);
 
   if (matchesEnv.source === "demo") {
-    const data = getDemoOverview(season);
+    const data = getDemoOverview(effectiveSeason);
     return makeEnvelope(
       data,
       new Date(matchesEnv.updatedAt).getTime(),
@@ -334,7 +523,7 @@ export async function getOverviewEnvelope(
         availableSeasons: matchesEnv.availableSeasons,
         notice: matchesEnv.notice,
       },
-      season,
+      effectiveSeason,
       Boolean(data.heroMatch?.status.isLive),
     );
   }
@@ -347,9 +536,9 @@ export async function getOverviewEnvelope(
       source: matchesEnv.source,
       competitions: matchesEnv.competitions,
       availableSeasons: matchesEnv.availableSeasons,
-      notice: matchesEnv.notice,
+      notice: matchesEnv.notice ?? standingsEnv.notice ?? squadEnv.notice,
     },
-    season,
+    effectiveSeason,
     matchesEnv.hasLiveMatch,
     matchesEnv.stale,
   );
@@ -359,15 +548,14 @@ export async function getStatsEnvelope(
   season: number = getCurrentFootballSeason(),
   forceRefresh = false,
 ): Promise<DataEnvelope<StatsAnalytics>> {
-  const [matchesEnv, squadEnv] = await Promise.all([
-    getMatchesEnvelope(season, forceRefresh),
-    getSquadEnvelope(season, forceRefresh),
-  ]);
+  const matchesEnv = await getMatchesEnvelope(season, forceRefresh);
+  const effectiveSeason = matchesEnv.season;
+  const squadEnv = await getSquadEnvelope(effectiveSeason, forceRefresh);
 
   if (matchesEnv.source === "demo") {
     return {
       ...matchesEnv,
-      data: getDemoStats(season),
+      data: getDemoStats(effectiveSeason),
     };
   }
   return {
@@ -381,15 +569,16 @@ export async function getClubInfoEnvelope(
   forceRefresh = false,
 ): Promise<DataEnvelope<ClubInfo>> {
   const standingsEnv = await getStandingsEnvelope(season, forceRefresh);
+  const effectiveSeason = standingsEnv.season;
   if (standingsEnv.source === "demo") {
     return {
       ...standingsEnv,
-      data: getDemoClubInfo(season),
+      data: getDemoClubInfo(effectiveSeason),
     };
   }
   const club = await getOrSetCache(
-    `api:club:${season}`,
-    () => fetchApiClubInfo(season, standingsEnv.data),
+    `api:club:${effectiveSeason}`,
+    () => fetchApiClubInfo(effectiveSeason, standingsEnv.data),
     { ttlMs: TTL_SQUAD_MS, forceRefresh },
   );
   return makeEnvelope(
@@ -399,8 +588,9 @@ export async function getClubInfoEnvelope(
       source: "api-football",
       competitions: standingsEnv.competitions,
       availableSeasons: standingsEnv.availableSeasons,
+      notice: standingsEnv.notice,
     },
-    season,
+    effectiveSeason,
     false,
     club.stale,
   );
@@ -422,10 +612,8 @@ export async function searchAll(
 
   if (!q) return staticPages;
 
-  const [matchesEnv, squadEnv] = await Promise.all([
-    getMatchesEnvelope(season, false),
-    getSquadEnvelope(season, false),
-  ]);
+  const matchesEnv = await getMatchesEnvelope(season, false);
+  const squadEnv = await getSquadEnvelope(matchesEnv.season, false);
 
   const pageHits = staticPages.filter(
     (p) => p.title.toLowerCase().includes(q) || p.subtitle.toLowerCase().includes(q),

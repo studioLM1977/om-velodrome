@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { parsePlanSeasonRange } from "../api-football";
 import { clearCache, getOrSetCache } from "../cache";
+import { buildApiCacheHeaders } from "../http-cache";
 
 describe("server cache", () => {
   beforeEach(() => {
@@ -69,5 +71,43 @@ describe("server cache", () => {
     });
     expect(stale.value).toBe("initial");
     expect(stale.stale).toBe(true);
+  });
+});
+
+describe("parsePlanSeasonRange", () => {
+  it("extracts accessible season bounds from API-Football free plan errors", () => {
+    expect(
+      parsePlanSeasonRange(
+        "API-Football: Free plans do not have access to this season, try from 2022 to 2024.",
+      ),
+    ).toEqual({ min: 2022, max: 2024 });
+  });
+
+  it("returns null for unrelated or invalid messages", () => {
+    expect(parsePlanSeasonRange("Network timeout")).toBeNull();
+    expect(parsePlanSeasonRange("try from 2025 to 2022")).toBeNull();
+  });
+});
+
+describe("buildApiCacheHeaders", () => {
+  it("disables caching on manual forceRefresh", () => {
+    expect(buildApiCacheHeaders(1800, { forceRefresh: true })).toEqual({
+      "Cache-Control": "no-store",
+    });
+  });
+
+  it("caps s-maxage to 60s when a live match is active", () => {
+    expect(buildApiCacheHeaders(1800, { hasLiveMatch: true })).toEqual({
+      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
+    });
+  });
+
+  it("sets s-maxage and bounded stale-while-revalidate for normal TTLs", () => {
+    expect(buildApiCacheHeaders(1800)).toEqual({
+      "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=3600",
+    });
+    expect(buildApiCacheHeaders(21600)).toEqual({
+      "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=3600",
+    });
   });
 });

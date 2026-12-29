@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMatchesEnvelope } from "@/lib/football";
 import { parseSeasonParam } from "@/lib/football/config";
+import { buildApiCacheHeaders } from "@/lib/football/http-cache";
 
 export async function GET(req: NextRequest) {
   try {
@@ -29,7 +30,12 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json(
       { ...env, data: filtered },
-      { headers: { "Cache-Control": "no-store" } },
+      {
+        headers: buildApiCacheHeaders(1800, {
+          forceRefresh: refresh,
+          hasLiveMatch: env.hasLiveMatch,
+        }),
+      },
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erreur interne";

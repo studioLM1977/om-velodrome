@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOverviewEnvelope } from "@/lib/football";
 import { parseSeasonParam } from "@/lib/football/config";
+import { buildApiCacheHeaders } from "@/lib/football/http-cache";
 
 export async function GET(req: NextRequest) {
   try {
@@ -8,7 +9,10 @@ export async function GET(req: NextRequest) {
     const refresh = req.nextUrl.searchParams.get("refresh") === "1";
     const payload = await getOverviewEnvelope(season, refresh);
     return NextResponse.json(payload, {
-      headers: { "Cache-Control": "no-store" },
+      headers: buildApiCacheHeaders(1800, {
+        forceRefresh: refresh,
+        hasLiveMatch: payload.hasLiveMatch,
+      }),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erreur interne";

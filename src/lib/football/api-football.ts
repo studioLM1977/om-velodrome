@@ -272,6 +272,20 @@ async function apiFetch<T>(
   return json;
 }
 
+export interface PlanSeasonRange {
+  min: number;
+  max: number;
+}
+
+export function parsePlanSeasonRange(message: string): PlanSeasonRange | null {
+  const match = message.match(/from\s+(\d{4})\s+to\s+(\d{4})/i);
+  if (!match) return null;
+  const min = Number.parseInt(match[1] ?? "", 10);
+  const max = Number.parseInt(match[2] ?? "", 10);
+  if (Number.isNaN(min) || Number.isNaN(max) || min > max) return null;
+  return { min, max };
+}
+
 function makeShortName(name: string): string {
   const clean = name
     .replace(/^Olympique\s+(de\s+|d')?/i, "")

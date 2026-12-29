@@ -32,6 +32,7 @@ export default function ClubPage() {
         reportMeta({
           updatedAt: json.updatedAt,
           source: json.source,
+          season: json.season,
           availableSeasons: json.availableSeasons,
           hasLiveMatch: json.hasLiveMatch,
           notice: json.notice ?? null,

@@ -28,6 +28,7 @@ interface AppContextValue {
   reportMeta: (meta: {
     updatedAt?: string;
     source?: "api-football" | "demo";
+    season?: number;
     availableSeasons?: number[];
     hasLiveMatch?: boolean;
     notice?: string | null;
@@ -144,6 +145,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (meta: {
       updatedAt?: string;
       source?: "api-football" | "demo";
+      season?: number;
       availableSeasons?: number[];
       hasLiveMatch?: boolean;
       notice?: string | null;
@@ -152,6 +154,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (meta.source) setSource(meta.source);
       if (meta.availableSeasons && meta.availableSeasons.length > 0) {
         setAvailableSeasons(meta.availableSeasons);
+        if (typeof meta.season === "number") {
+          setSeasonState((current) =>
+            meta.availableSeasons!.includes(current) ? current : meta.season!,
+          );
+        }
       }
       if (typeof meta.hasLiveMatch === "boolean") {
         setHasLiveMatch(meta.hasLiveMatch);

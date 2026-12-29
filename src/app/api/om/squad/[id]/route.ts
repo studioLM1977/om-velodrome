@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPlayerDetailEnvelope } from "@/lib/football";
 import { parseSeasonParam } from "@/lib/football/config";
+import { buildApiCacheHeaders } from "@/lib/football/http-cache";
 
 export async function GET(
   req: NextRequest,
@@ -18,7 +19,9 @@ export async function GET(
     if (!env.data) {
       return NextResponse.json({ error: "Joueur introuvable" }, { status: 404 });
     }
-    return NextResponse.json(env, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(env, {
+      headers: buildApiCacheHeaders(21600, { forceRefresh: refresh }),
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Erreur interne";
     return NextResponse.json({ error: message }, { status: 500 });
