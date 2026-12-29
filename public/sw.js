@@ -1,4 +1,4 @@
-const CACHE_VERSION = "om-velodrome-v6";
+const CACHE_VERSION = "om-velodrome-v7";
 const SHELL_ASSETS = [
   "/",
   "/matchs",
@@ -10,8 +10,10 @@ const SHELL_ASSETS = [
   "/manifest.webmanifest",
   "/velodrome.webp",
   "/icons/om-logo-2026.svg",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
+  "/favicon.ico",
+  "/icons/apple-touch-icon.png?v=2026-2",
+  "/icons/icon-192.png?v=2026-2",
+  "/icons/icon-512.png?v=2026-2",
 ];
 
 const CACHEABLE_API_PREFIXES = [
@@ -61,10 +63,12 @@ self.addEventListener("fetch", (event) => {
 
   const cacheKey = new URL(url);
   if (isCacheableApi) cacheKey.searchParams.delete("refresh");
+  if (url.pathname === "/favicon.ico") cacheKey.search = "";
   const isNavigation = request.mode === "navigate";
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
     url.pathname === "/velodrome.webp" ||
+    url.pathname === "/favicon.ico" ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/manifest.webmanifest";
 
@@ -127,7 +131,7 @@ self.addEventListener("push", event => {
       .map(change => change.text).join(" · ");
     if (!body) return;
     await self.registration.showNotification(payload.title, {
-      body, tag: "om-" + payload.id, icon: "/icons/icon-192.png",
+      body, tag: "om-" + payload.id, icon: "/icons/icon-192.png?v=2026-2",
       data: { id: payload.id }, lang: "fr", renotify: true,
     });
   })());
