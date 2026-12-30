@@ -63,7 +63,12 @@ export default function HomePage() {
   }
 
   if (error && !envelope) {
-    return <ErrorState message={error} onRetry={() => loadData(true)} />;
+    return (
+      <div className="space-y-5">
+        <ErrorState message={error} onRetry={() => loadData(true)} />
+        {!prefs.hidden && <OmNewsWidget />}
+      </div>
+    );
   }
 
   const data = envelope?.data;
@@ -277,6 +282,8 @@ export default function HomePage() {
         </Card>
       </div>
 
+      <OmNewsWidget />
+
       {/* 3 Mini actionable widgets */}
       <div className="grid gap-5 lg:grid-cols-3">
         {/* Mini Classement Ligue 1 */}
@@ -468,8 +475,6 @@ export default function HomePage() {
         </Card>
       </div>
 
-      {/* Official OM.fr News */}
-      <OmNewsWidget />
       </>}
     </div>
   );

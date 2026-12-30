@@ -1,29 +1,25 @@
+import { XMLParser } from "fast-xml-parser";
+import { decode } from "html-entities";
 import { getOrSetCache } from "./cache";
+import { readClubField } from "./om-feed";
+import { newsSources, sourceIds, type NewsFeed, type NewsItem, type NewsSource } from "./news-sources";
 
-const OM_NEWS_URL = "https://www.om.fr/fr/actualites";
-const OM_NEWS_CACHE_KEY = "om-official:news";
-const OM_NEWS_TTL_MS = 15 * 60 * 1000; // 15 min
-const OM_NEWS_TIMEOUT_MS = 5000;
+const feeds = {
+  om: newsSources.om.url,
+  phoceen: "https://www.lephoceen.fr/rss/actualites.xml",
+  fcm: "https://www.footballclubdemarseille.fr/feed",
+};
 
-type NextFetchInit = RequestInit & { next?: { revalidate?: number } };
+type OmNewsItem = Omit<NewsItem, "source">;
 
-export interface OmNewsItem {
-  slug: string;
-  title: string;
-  category: string;
-  image: string | null;
-  url: string;
+function decodeHtmlEntities(value: string) {
+  return decode(value).replace(/\s+/g, " ").trim();
 }
 
-function decodeHtmlEntities(input: string): string {
-  return input
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&rsquo;/g, "’")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ");
+function publicationDate(value: unknown): string | undefined {
+  if (typeof value !== "string") return;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
 }
 
 export function buildSanityNewsImageUrl(rawUrl: string): string {
@@ -58,6 +54,10 @@ export function parseOmNewsHtml(html: string, limit = 8): OmNewsItem[] {
   const anchorRegex =
     /<a\b([^>]*?)href="(\/fr\/actualites\/([^"/?#]+))"([^>]*)>([\s\S]*?)<\/a>/gi;
 
+  type Article = { slug?: { current?: string }; displaySettings?: { publicationDate?: string } };
+  const articles = readClubField(html, '"articles":[') as Article[] | null;
+  const dates = new Map((Array.isArray(articles) ? articles : []).map(a =>
+    [a?.slug?.current, publicationDate(a?.displaySettings?.publicationDate)]));
   const seen = new Set<string>();
   const items: OmNewsItem[] = [];
 
@@ -66,7 +66,7 @@ export function parseOmNewsHtml(html: string, limit = 8): OmNewsItem[] {
     if (items.length >= maxItems) break;
 
     const slug = (match[3] ?? "").trim().toLowerCase();
-    if (!slug || seen.has(slug)) continue;
+    if (!/^[a-z0-9_-]+$/i.test(slug) || seen.has(slug)) continue;
 
     const attrs = `${match[1] ?? ""} ${match[4] ?? ""}`;
     const inner = match[5] ?? "";
@@ -102,54 +102,100 @@ export function parseOmNewsHtml(html: string, limit = 8): OmNewsItem[] {
       title,
       category,
       image,
-      url: `${OM_NEWS_URL}/${slug}`,
+      url: `${feeds.om}/${slug}`,
+      ...(dates.get(slug) && { publishedAt: dates.get(slug) }),
     });
   }
 
   return items;
 }
 
-async function fetchOmOfficialNews(forceRefresh = false): Promise<OmNewsItem[]> {
+type PressSource = Exclude<NewsSource, "om">;
+
+function trustedUrl(value: unknown, hosts: string[]): URL | null {
+  if (typeof value !== "string") return null;
   try {
-    const init: NextFetchInit = {
-      signal: AbortSignal.timeout(OM_NEWS_TIMEOUT_MS),
-      headers: {
-        "user-agent":
-          "Mozilla/5.0 (compatible; OM-Velodrome-PWA/1.0; +https://om-velodrome.vercel.app)",
-        accept: "text/html,application/xhtml+xml",
-      },
-      ...(forceRefresh
-        ? { cache: "no-store" as const }
-        : { next: { revalidate: 900 } }),
-    };
-    const res = await fetch(OM_NEWS_URL, init);
-    if (!res.ok) return [];
-    const html = await res.text();
-    return parseOmNewsHtml(html, 12);
+    const url = new URL(decodeHtmlEntities(value));
+    if (url.protocol !== "https:" || url.username || url.password || !hosts.includes(url.host)) return null;
+    url.hash = "";
+    return url;
   } catch {
-    return [];
+    return null;
   }
 }
 
-export async function getOmOfficialNews(
-  limit = 6,
-  forceRefresh = false,
-): Promise<{ items: OmNewsItem[]; updatedAt: string }> {
-  const safeLimit = Math.max(1, Math.min(12, Math.floor(limit) || 6));
-  try {
-    const cached = await getOrSetCache(
-      OM_NEWS_CACHE_KEY,
-      () => fetchOmOfficialNews(forceRefresh),
-      { ttlMs: OM_NEWS_TTL_MS, forceRefresh },
-    );
-    return {
-      items: cached.value.slice(0, safeLimit),
-      updatedAt: new Date(cached.updatedAt).toISOString(),
-    };
-  } catch {
-    return {
-      items: [],
-      updatedAt: new Date().toISOString(),
-    };
+export function parsePressRss(xml: string, source: PressSource): NewsItem[] {
+  if (/<!DOCTYPE/i.test(xml)) return [];
+  const parser = new XMLParser({
+    ignoreAttributes: false, processEntities: false, parseTagValue: false,
+    isArray: (_, path) => path === "rss.channel.item",
+  });
+  const entries = parser.parse(xml)?.rss?.channel?.item;
+  if (!Array.isArray(entries)) return [];
+  const host = new URL(feeds[source]).host;
+  const imageHosts = source === "phoceen" ? [host, "static.lephoceen.net"] : [host];
+  const items: NewsItem[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const url = trustedUrl(entry?.link, [host]);
+    if (!url || url.pathname === "/" || typeof entry.title !== "string") continue;
+    const title = decodeHtmlEntities(entry.title);
+    const categoryText = Array.isArray(entry.category) ? entry.category[0] : entry.category;
+    const category = typeof categoryText === "string" ? decodeHtmlEntities(categoryText) : "";
+    if (!title || seen.has(url.pathname)) continue;
+    if (/^(Vu de Marseille|Actu Foot|Non classé)$/i.test(category) &&
+        !/\bOM\b|marseill|olympien/i.test(title)) continue;
+    const media = entry["media:content"] ?? entry.enclosure;
+    const image = trustedUrl(media?.["@_url"], imageHosts);
+    seen.add(url.pathname);
+    items.push({
+      source, slug: url.pathname.split("/").filter(Boolean).pop()!,
+      url: url.href, title, category: category || "Actualités",
+      publishedAt: publicationDate(entry.pubDate),
+      image: image?.href ?? null,
+    });
   }
+  return items;
+}
+
+async function fetchSource(source: NewsSource): Promise<NewsItem[]> {
+  const res = await fetch(feeds[source], {
+    cache: "no-store", signal: AbortSignal.timeout(5500),
+    headers: { accept: source === "om" ? "text/html" : "application/rss+xml, application/xml, text/xml" },
+  });
+  if (!res.ok) throw new Error("Source indisponible");
+  const content = await res.text();
+  const items = source === "om"
+    ? parseOmNewsHtml(content, 12).map(item => ({ ...item, source }))
+    : parsePressRss(content, source);
+  // A failure must not replace the last successful response with an empty list.
+  if (!items.length) throw new Error("Flux vide");
+  return items.slice(0, 12);
+}
+
+// Each row includes the next headline from every available publication.
+export function mixNews(groups: NewsItem[][], limit: number): NewsItem[] {
+  const result: NewsItem[] = [];
+  for (let i = 0; i < Math.max(...groups.map(group => group.length)); i++) {
+    const row = groups.flatMap(group => group.slice(i, i + 1));
+    row.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    result.push(...row);
+    if (result.length >= limit) break;
+  }
+  return result.slice(0, limit);
+}
+
+export async function getOmNews(limit = 6, forceRefresh = false): Promise<NewsFeed> {
+  const results = await Promise.all(sourceIds.map(async source => {
+    const cached = await getOrSetCache("news:" + source, () => fetchSource(source),
+      { ttlMs: 300_000, forceRefresh }).catch(() => null);
+    return { source, cached };
+  }));
+  const items = mixNews(results.map(({ cached }) => cached?.value ?? []), limit);
+  const updatedAt = Math.max(0, ...results.map(({ cached }) => cached?.updatedAt ?? 0));
+  return {
+    items, updatedAt: new Date(updatedAt || Date.now()).toISOString(),
+    unavailable: results.filter(r => !r.cached).map(r => r.source),
+    staleSources: results.filter(r => r.cached?.stale).map(r => r.source),
+  };
 }
